@@ -1,4 +1,4 @@
-# ClinicFlow MongoDB 2.0.1 — 14 December 2026
+# ClinicFlow MongoDB 2.0.2 — 14 December 2026
 
 Next.js + TypeScript web interface, Node.js 24 API, MongoDB + Mongoose database and Flutter Android/iOS staff app. Razorpay payment functionality is preserved (merchant credentials are not included). All runtime records live in MongoDB; there is no SQLite runtime, D1 binding, or mixed database.
 
@@ -48,7 +48,7 @@ npm run init:env
 
 The environment variable on the npm command avoids an optional test MongoDB binary download during installation (on Windows PowerShell use `$env:MONGOMS_DISABLE_POSTINSTALL="1"; npm ci`). Only the isolated replica-set test command downloads a test binary if absent.
 
-Edit the generated private `.env` (do not commit): set your MongoDB Atlas connection URI, database name, HTTPS website origin and owner email. Encryption and Web Push VAPID secrets are created automatically. Add real Razorpay keys when ready; leave all three empty to allow only trial access.
+Edit the generated private `.env` (do not commit): set your MongoDB Atlas connection URI, database name and owner email. Keep the default local origin for development, or set the actual HTTPS origin for deployment. Encryption and Web Push VAPID secrets are created automatically. Add real Razorpay keys when ready; leave all three empty to allow only trial access.
 
 Initialize indexes and owner from your trusted workstation/server before deploying:
 ```bash
@@ -60,6 +60,20 @@ npm run init:owner
 unset OWNER_INITIAL_PASSWORD
 ```
 The owner creation command refuses to overwrite an existing account. For PowerShell, set the one-time environment variable privately before running init:owner, then remove it. Never add the raw password to source or a deployed environment. See docs/CREDENTIALS.md.
+
+## Run locally (Windows / macOS / Linux)
+
+In `web/.env`, set:
+```dotenv
+PUBLIC_ORIGIN=http://localhost:3000
+PORT=3000
+MONGODB_DB=clinicflow_dev
+```
+Use a separate development MongoDB replica-set database, real database credentials and your own local test owner. Keep the generated encryption and VAPID keys. After running the initialization commands above, run:
+```bash
+npm run dev
+```
+Open http://localhost:3000 (or set PUBLIC_ORIGIN to http://127.0.0.1:3000 and use that exact URL). The dev command builds the frontend/API and binds to loopback. It uses an isolated cookie name for local HTTP. `npm start` and Vercel require HTTPS; do not expose the development server on a public interface or use production patient data locally. Mobile devices must use a reachable HTTPS deployment; localhost on your phone is not your PC.
 
 ## Vercel
 Use the `web/` directory as your Vercel project root, Framework Preset Other, Node.js 24. The included vercel.json routes the same-origin web and API paths to a serverless Node handler. Set a fixed PUBLIC_ORIGIN for your actual HTTPS production domain; configure environment variables and initialize MongoDB first. See docs/VERCEL_DEPLOY.md. The adapter was tested locally against a real MongoDB replica set; it has not been deployed to your Vercel account or tested against your real Atlas account.

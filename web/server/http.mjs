@@ -7,6 +7,8 @@ export function createClinicServer(worker,env,origin){
  const server=createServer(async(req,res)=>{
   try{
    const target=req.url||'/';
+   // Local HTTP is never exposed through a public host or forwarded client IP.
+   if(env.LOCAL_DEV_HTTP===true&&req.headers.host!==new URL(origin).host){res.writeHead(400);res.end('Use the configured local URL');return}
    if(!target.startsWith('/')||target.startsWith('//')){res.writeHead(400);res.end('Invalid request');return}
    const url=new URL(origin+target);
    if(url.origin!==origin){res.writeHead(400);res.end('Invalid request');return}
@@ -17,7 +19,7 @@ export function createClinicServer(worker,env,origin){
    }
    // This listener MUST stay on loopback behind a trusted TLS reverse proxy
    // that overwrites X-Real-IP with the actual client address.
-   const peer=req.headers['x-real-ip'];
+   const peer=env.LOCAL_DEV_HTTP===true?undefined:req.headers['x-real-ip'];
    headers.set('cf-connecting-ip',typeof peer==='string'&&isIP(peer)?peer:(req.socket.remoteAddress||'unknown'));
    const chunks=[];let total=0;
    for await(const chunk of req){total+=chunk.length;if(total>MAX_BODY){res.writeHead(413);res.end('Request too large');return}chunks.push(chunk)}

@@ -1,13 +1,13 @@
 # Credentials — ClinicFlow MongoDB version
 
 ## Server only
-Run npm run init:env in web/ to produce a private .env file with encryption and notification keys. Edit it privately. Never submit any password, API key secret, or MongoDB URI in public chat, commit, or export to the Flutter app.
+Run npm run init:env in web/ to produce a private .env file with encryption and notification keys. It defaults to localhost for development; use a separate development database and change PUBLIC_ORIGIN to a real HTTPS origin before deploying. Edit it privately. Never submit any password, API key secret, or MongoDB URI in public chat, commit, or export to the Flutter app.
 
 | Environment name | Source |
 |---|---|
 | MONGODB_URI | Atlas database connection string with a dedicated application DB user; alternatively TLS replica-set connection string. |
 | MONGODB_DB | Database name (example clinicflow). |
-| PUBLIC_ORIGIN | Actual HTTPS URL of the deployed web/API domain. |
+| PUBLIC_ORIGIN | Actual HTTPS URL of the deployed web/API domain; for local development only use http://localhost:3000 with npm run dev (match PORT). |
 | OWNER_EMAIL | Real Super Admin email. |
 | CONFIG_ENCRYPTION_KEY | Automatically created 64-character hex key; keep it safe. |
 | WEB_PUSH_VAPID_ENCRYPTED | Automatically generated encrypted notification identity; preserve it for the life of subscriptions. |
