@@ -45,7 +45,7 @@ export function createHandler(getConfig=()=>readConfig(),getConnection=connectio
     if(reader){for(;;){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>110000){await reader.cancel();return error(413,'Request too large')}chunks.push(Buffer.from(next.value))}}
     body=Buffer.concat(chunks);
    }
-   const requireDB=target.pathname.startsWith('/api/')||/^\/super-admin\/?$/.test(target.pathname);
+   const requireDB=target.pathname.startsWith('/api/')||/^\/dashboard\/?$/.test(route)||/^\/super-admin\/?$/.test(target.pathname);
    const db=requireDB?(await getConnection(cfg)).DB:null;
    const req=new Request(target,{method:request.method,headers:h,body,signal:request.signal});
    const env={...cfg.workerEnv,DB:db};

@@ -18,7 +18,7 @@ export default function ClinicFlow(){
   setRoute({path,clinicId,owner,auth});
   if(clinicId||auth){setLoading(false);return}
   let live=true;
-  api<Session>('/api/me').then(s=>{if(live)setSession(s)}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setLoading(false)});
+  api<Session>('/api/me').then(s=>{if(!live)return;if(s.user&&s.user.super!==(path==='/super-admin')){location.replace(s.user.super?'/super-admin':'/dashboard');return}setSession(s)}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setLoading(false)});
   return ()=>{live=false};
  },[]);
  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);

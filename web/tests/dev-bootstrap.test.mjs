@@ -49,7 +49,7 @@ test('one-command local setup generates keys, creates the initial owner and remo
  const original=await db().findOne('accounts',{email:owner});
  assert.equal(original.legacy_verified,1);
  const cfg=readConfig(values,{allowLocalHttp:true}),env={...cfg.workerEnv,DB:db()};
- const login=await worker.fetch(new Request(result.origin+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:result.origin},body:JSON.stringify({email:owner,password})}),env);
+ const login=await worker.fetch(new Request(result.origin+'/api/auth/admin-login',{method:'POST',headers:{'Content-Type':'application/json',Origin:result.origin},body:JSON.stringify({email:owner,password})}),env);
  assert.equal(login.status,200);
  assert.equal((await login.json()).super,true);
  const cookie=login.headers.get('set-cookie').split(';')[0];

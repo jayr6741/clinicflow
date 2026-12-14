@@ -10,6 +10,7 @@ const repo=await testRepository(),DB=repo.DB;
 test.after(async()=>repo.close());
 const env={DB,OWNER_EMAIL:'owner@example.com',CONFIG_ENCRYPTION_KEY:'42'.repeat(32)};
 env.WEB_PUSH_VAPID_ENCRYPTED=await createEncryptedVapid(env.CONFIG_ENCRYPTION_KEY);
+const clinicOwner={id:'clinic-owner',email:'clinic-owner@example.com'};
 const owner={id:'owner',email:'owner@example.com'},doctor={id:'doctor',email:'doctor@example.com'},outsider={id:'outsider',email:'out@example.com'};
 const origin='https://clinic.example';
 async function call(path,{method='GET',user=null,body,extra={}}={}){const headers={...extra};if(user){headers['oai-authenticated-user-id']=user.id;headers['oai-authenticated-user-email']=user.email}if(body!==undefined){headers['content-type']='application/json';headers.origin=origin}const r=await worker.fetch(new Request(origin+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env);return {status:r.status,json:await r.json()}}
@@ -47,13 +48,13 @@ try{
  assert.equal((await call('/api/health')).status,200);
  assert.equal((await call('/api/super/overview')).status,401);
  assert.equal((await call('/api/super/overview',{user:outsider})).status,403);
- const created=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Test Clinic',doctor:'Dr Test'}});assert.equal(created.status,201);cid=created.json.id;
+ const created=await call('/api/clinics',{method:'POST',user:clinicOwner,body:{name:'Test Clinic',doctor:'Dr Test'}});assert.equal(created.status,201);cid=created.json.id;
  const c2=await call('/api/clinics',{method:'POST',user:outsider,body:{name:'Other Clinic',doctor:'Dr Other'}});other=c2.json.id;
  await DB.update('clinic_trials',{clinic_id:cid},{$set:{expires_at:Date.now()-1}});
- assert.equal((await call('/api/clinic/'+cid+'/queue',{user:owner})).status,402);
+ assert.equal((await call('/api/clinic/'+cid+'/queue',{user:clinicOwner})).status,402);
  assert.equal((await call('/api/clinic/'+cid+'/queue',{user:outsider})).status,403);
  assert.equal((await call('/api/public/clinics/'+cid)).status,423);
- assert.equal((await call('/api/clinic/'+cid+'/billing',{user:owner})).status,200);
+ assert.equal((await call('/api/clinic/'+cid+'/billing',{user:clinicOwner})).status,200);
  assert.equal((await call('/api/super/settings',{method:'POST',user:outsider,body:{}})).status,403);
  for(const testMode of ['test','live']){
   Object.assign(env,{RAZORPAY_KEY_ID:'rzp_'+testMode+'_ABCD1234',RAZORPAY_KEY_SECRET:'secret_key_123',RAZORPAY_WEBHOOK_SECRET:'webhook-secret-long'});
@@ -62,36 +63,36 @@ try{
   assert.equal(await DB.findOne('platform_settings',{key:'razorpay'}),null);
   const status=await call('/api/super/settings',{user:owner});assert.equal(status.json.configured,true);assert.doesNotMatch(JSON.stringify(status.json),/secret_key_123|webhook-secret-long|ABCD1234/);
   assert.equal((await call('/api/super/settings',{method:'POST',user:owner,body:{keySecret:'attempted-overwrite'}})).status,400);
-  const o=await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:owner,body:{planId:'term-3',amount:1}});assert.equal(o.status,200);assert.equal(o.json.amount,49900);const pay='pay_'+o.json.orderId.split('_')[1];
-  const invalid=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:owner,body:{razorpay_order_id:o.json.orderId,razorpay_payment_id:pay,razorpay_signature:'0'.repeat(64)}});assert.equal(invalid.status,400);
+  const o=await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:clinicOwner,body:{planId:'term-3',amount:1}});assert.equal(o.status,200);assert.equal(o.json.amount,49900);const pay='pay_'+o.json.orderId.split('_')[1];
+  const invalid=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:clinicOwner,body:{razorpay_order_id:o.json.orderId,razorpay_payment_id:pay,razorpay_signature:'0'.repeat(64)}});assert.equal(invalid.status,400);
   const validBody={razorpay_order_id:o.json.orderId,razorpay_payment_id:pay,razorpay_signature:H('secret_key_123',o.json.orderId+'|'+pay)};
   assert.equal((await call('/api/clinic/'+other+'/payments/verify',{method:'POST',user:outsider,body:validBody})).status,400);
-  const v=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:owner,body:validBody});assert.equal(v.status,200);assert.equal(v.json.subscription.status,testMode==='live'?'Active':'Expired');
-  const repeat=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:owner,body:validBody});assert.equal(repeat.status,200);assert.equal(repeat.json.subscription.expiresAt,v.json.subscription.expiresAt);
+  const v=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:clinicOwner,body:validBody});assert.equal(v.status,200);assert.equal(v.json.subscription.status,testMode==='live'?'Active':'Expired');
+  const repeat=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:clinicOwner,body:validBody});assert.equal(repeat.status,200);assert.equal(repeat.json.subscription.expiresAt,v.json.subscription.expiresAt);
  }
  assert.equal((await call('/api/public/clinics/'+cid)).status,200);
  for(const [planId,amount] of [['term-6',99900],['term-12',199900]]){
-  const result=await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:owner,body:{planId,amount:1}});
+  const result=await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:clinicOwner,body:{planId,amount:1}});
   assert.equal(result.json.amount,amount);
  }
- assert.equal((await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:owner,body:{planId:'term-3',period:'12 months'}})).status,400);
+ assert.equal((await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:clinicOwner,body:{planId:'term-3',period:'12 months'}})).status,400);
  let visitor=randomUUID();let first=await call('/api/public/clinics/'+cid+'/tokens',{method:'POST',body:{visitor}});assert.equal(first.status,201);patient=first.json;assert.equal(patient.number,1);
  let duplicate=await call('/api/public/clinics/'+cid+'/tokens',{method:'POST',body:{visitor}});assert.equal(duplicate.json.id,patient.id);
  let second=await call('/api/public/clinics/'+cid+'/tokens',{method:'POST',body:{visitor:randomUUID()}});assert.equal(second.json.number,2);assert.equal(second.json.ahead,1);assert.equal('estimatedMinutes' in second.json,false);
- assert.equal((await call('/api/clinic/'+cid+'/staff',{method:'POST',user:owner,body:{email:doctor.email,role:'reception'}})).status,201);
+ assert.equal((await call('/api/clinic/'+cid+'/staff',{method:'POST',user:clinicOwner,body:{email:doctor.email,role:'reception'}})).status,201);
  assert.equal((await call('/api/clinic/'+cid+'/staff',{user:doctor})).status,403);
  assert.equal((await call('/api/clinic/'+cid+'/queue/next',{method:'POST',user:doctor,body:{expectedServingId:null}})).status,409);
  let tracked=await call('/api/public/tokens/'+patient.id);assert.equal(tracked.json.status,'Serving');assert.equal(tracked.json.nowServing,1);
  let tracked2=await call('/api/public/tokens/'+second.json.id);assert.equal(tracked2.json.ahead,1);
- assert.equal((await call('/api/clinic/'+cid+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:patient.id}})).status,200);
+ assert.equal((await call('/api/clinic/'+cid+'/queue/next',{method:'POST',user:clinicOwner,body:{expectedServingId:patient.id}})).status,200);
  tracked=await call('/api/public/tokens/'+patient.id);assert.equal(tracked.json.status,'Completed');assert.equal(tracked.json.nowServing,2);
  assert.equal((await call('/api/super/clinics/'+cid,{method:'PATCH',user:owner,body:{status:'Suspended'}})).status,200);
  assert.equal((await call('/api/public/clinics/'+cid)).status,423);
  assert.equal((await call('/api/super/clinics/'+cid,{method:'PATCH',user:owner,body:{status:'Active'}})).status,200);
  await DB.update('orders',{clinic_id:cid,mode:'live'},{$set:{expires_at:Date.now()-1000}},{many:true});
- assert.equal((await call('/api/clinic/'+cid+'/queue',{user:owner})).status,402);
+ assert.equal((await call('/api/clinic/'+cid+'/queue',{user:clinicOwner})).status,402);
  assert.equal((await call('/api/public/tokens/'+patient.id)).status,423);
- assert.equal((await call('/api/clinic/'+cid,{user:owner})).json.subscription.status,'Expired');
+ assert.equal((await call('/api/clinic/'+cid,{user:clinicOwner})).json.subscription.status,'Expired');
  const cross=await worker.fetch(new Request(origin+'/api/clinics',{method:'POST',headers:{'content-type':'application/json','origin':'https://evil.example','oai-authenticated-user-id':owner.id,'oai-authenticated-user-email':owner.email},body:'{}'}),env);assert.equal(cross.status,403);
  const html=await worker.fetch(new Request(origin+'/book/'+cid),env);assert.equal(html.status,200);assert.ok((await html.text()).includes('ClinicFlow'));
 }finally{globalThis.fetch=orig}
@@ -104,7 +105,7 @@ test('manual Super Admin URL is protected without exposing an admin switch in th
   assert.equal((await page(path,outsider)).status,403);
   assert.equal((await page(path,owner)).status,200);
  }
- assert.equal((await page('/dashboard',owner)).status,200);
+ assert.equal((await page('/dashboard',owner)).status,302);
  assert.equal((await page('/dashboard',outsider)).status,200);
  const src=readFileSync('components/Workspace.tsx','utf8');
  assert.doesNotMatch(src,/switchMode/);
@@ -179,7 +180,17 @@ test('native accounts, password login, protected owner migration and staff invit
  const adminSetup=await request('/api/auth/legacy-setup',{method:'POST',user:owner,body:{password}});assert.equal(adminSetup.status,201);assert.equal(adminSetup.json.super,true);
  assert.equal((await request('/api/auth/legacy-setup',{method:'POST',body:{password}})).status,401);
  assert.equal((await request('/api/auth/legacy-setup',{method:'POST',user:owner,body:{password}})).status,409);
- const adminLogin=await login(owner.email);assert.equal(adminLogin.status,200);assert.equal(adminLogin.json.super,true);
+ const adminSignIn=email=>request('/api/auth/admin-login',{method:'POST',body:{email,password}});
+ const before=await DB.count('account_sessions',{});
+ for(const wrong of [await login(owner.email),await adminSignIn(account.email)]){
+  assert.equal(wrong.status,403);assert.equal(wrong.setCookie,null);
+ }
+ assert.equal(await DB.count('account_sessions',{}),before);
+ const adminLogin=await adminSignIn(owner.email);
+ assert.equal(adminLogin.status,200);assert.equal(adminLogin.json.super,true);
+ assert.equal((await request('/api/clinics',{method:'POST',cookie:adminLogin.cookie,body:{name:'Forbidden',doctor:'Test'}})).status,403);
+ assert.equal((await request('/api/clinic/'+newId+'/queue',{cookie:adminLogin.cookie})).status,403);
+ assert.equal((await request('/api/super/overview',{cookie:native.cookie})).status,403);
  assert.equal((await request('/api/super/overview',{cookie:adminLogin.cookie})).status,200);
  assert.equal((await worker.fetch(new Request(origin+'/super-admin',{headers:{cookie:adminLogin.cookie}}),env)).status,200);
 
@@ -215,7 +226,7 @@ test('native accounts, password login, protected owner migration and staff invit
 });
 
 test('web push subscription, real encryption, VAPID signature, turn trigger and opt-out',async()=>{
- const created=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Push notification test',doctor:'Dr Push'}});assert.equal(created.status,201);const clinicId=created.json.id;
+ const created=await call('/api/clinics',{method:'POST',user:clinicOwner,body:{name:'Push notification test',doctor:'Dr Push'}});assert.equal(created.status,201);const clinicId=created.json.id;
 
  const booked=await call('/api/public/clinics/'+clinicId+'/tokens',{method:'POST',body:{visitor:randomUUID()}});assert.equal(booked.status,201);
  const t=booked.json,pushPath='/api/public/tokens/'+t.id+'/push',keyPath=pushPath+'-key';
@@ -253,11 +264,11 @@ test('web push subscription, real encryption, VAPID signature, turn trigger and 
   const t2=(await call('/api/public/clinics/'+clinicId+'/tokens',{method:'POST',body:{visitor:randomUUID()}})).json;
   assert.equal((await call('/api/public/tokens/'+t2.id+'/push',{method:'POST',body:data})).status,200);
   assert.equal((await call('/api/public/tokens/'+t2.id+'/push',{method:'DELETE',body:{subscription}})).status,200);
-  assert.equal((await call('/api/clinic/'+clinicId+'/queue/skip',{method:'POST',user:owner,body:{expectedServingId:t.id}})).status,200);assert.equal(deliveries.length,1);
+  assert.equal((await call('/api/clinic/'+clinicId+'/queue/skip',{method:'POST',user:clinicOwner,body:{expectedServingId:t.id}})).status,200);assert.equal(deliveries.length,1);
   assert.equal((await call('/api/public/tokens/'+t.id)).json.status,'Missed');
   assert.equal((await call(pushPath,{method:'POST',body:data})).status,200);assert.equal(deliveries.length,1);
-  assert.equal((await call('/api/clinic/'+clinicId+'/queue/'+t.id+'/rejoin',{method:'POST',user:owner,body:{placement:'next'}})).status,200);
-  assert.equal((await call('/api/clinic/'+clinicId+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:t2.id}})).status,200);
+  assert.equal((await call('/api/clinic/'+clinicId+'/queue/'+t.id+'/rejoin',{method:'POST',user:clinicOwner,body:{placement:'next'}})).status,200);
+  assert.equal((await call('/api/clinic/'+clinicId+'/queue/next',{method:'POST',user:clinicOwner,body:{expectedServingId:t2.id}})).status,200);
   assert.equal(deliveries.length,2,'recall sends a second turn alert for the original token');
   assert.equal((await call(pushPath,{method:'POST',body:data})).status,200);assert.equal(deliveries.length,2);
   // Asset and install manifest.
@@ -287,35 +298,35 @@ test('actual Next.js App Router export serves existing routes and hashed hydrati
 });
 
 test('concurrency: simultaneous calls cannot skip patients; walk-in retries keep one token',async()=>{
- const created=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Concurrency QA',doctor:'QA'}});assert.equal(created.status,201);const id=created.json.id,base='/api/clinic/'+id;
+ const created=await call('/api/clinics',{method:'POST',user:clinicOwner,body:{name:'Concurrency QA',doctor:'QA'}});assert.equal(created.status,201);const id=created.json.id,base='/api/clinic/'+id;
 
  const requestId=randomUUID();
- const results=await Promise.all([1,2,3].map(()=>call(base+'/queue',{method:'POST',user:owner,body:{alias:'QA visitor',requestId}})));
+ const results=await Promise.all([1,2,3].map(()=>call(base+'/queue',{method:'POST',user:clinicOwner,body:{alias:'QA visitor',requestId}})));
  assert.equal(new Set(results.map(r=>r.json.id)).size,1);assert.equal(results[0].json.number,1);
  const first=results[0].json.id;
- const nextToken=await call(base+'/queue',{method:'POST',user:owner,body:{requestId:randomUUID()}});
- const third=await call(base+'/queue',{method:'POST',user:owner,body:{requestId:randomUUID()}});
+ const nextToken=await call(base+'/queue',{method:'POST',user:clinicOwner,body:{requestId:randomUUID()}});
+ const third=await call(base+'/queue',{method:'POST',user:clinicOwner,body:{requestId:randomUUID()}});
  assert.equal(third.json.number,3);
- assert.equal((await call(base+'/queue/next',{method:'POST',user:owner,body:{}})).status,428);
- const race=await Promise.all([1,2].map(()=>call(base+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:null}})));
+ assert.equal((await call(base+'/queue/next',{method:'POST',user:clinicOwner,body:{}})).status,428);
+ const race=await Promise.all([1,2].map(()=>call(base+'/queue/next',{method:'POST',user:clinicOwner,body:{expectedServingId:null}})));
  assert.deepEqual(race.map(r=>r.status).sort(),[409,409]);
- const race2=await Promise.all([1,2].map(()=>call(base+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:first}})));
+ const race2=await Promise.all([1,2].map(()=>call(base+'/queue/next',{method:'POST',user:clinicOwner,body:{expectedServingId:first}})));
  assert.deepEqual(race2.map(r=>r.status).sort(),[200,409]);
- const queue=(await call(base+'/queue',{user:owner})).json.tokens;
+ const queue=(await call(base+'/queue',{user:clinicOwner})).json.tokens;
  assert.equal(queue.find(t=>t.id===first).status,'Completed');
  assert.equal(queue.find(t=>t.id===nextToken.json.id).status,'Serving');
  assert.equal(queue.find(t=>t.id===third.json.id).status,'Waiting');
- const replay=await call(base+'/queue',{method:'POST',user:owner,body:{requestId,alias:'QA visitor'}});
- assert.equal(replay.json.id,first);assert.equal((await call(base+'/queue',{user:owner})).json.tokens.length,3);
- const malformed=await worker.fetch(new Request(origin+base+'/queue',{method:'POST',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':owner.id,'oai-authenticated-user-email':owner.email},body:'null'}),env);
+ const replay=await call(base+'/queue',{method:'POST',user:clinicOwner,body:{requestId,alias:'QA visitor'}});
+ assert.equal(replay.json.id,first);assert.equal((await call(base+'/queue',{user:clinicOwner})).json.tokens.length,3);
+ const malformed=await worker.fetch(new Request(origin+base+'/queue',{method:'POST',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':clinicOwner.id,'oai-authenticated-user-email':clinicOwner.email},body:'null'}),env);
  assert.equal(malformed.status,400);
 });
 
 test('missed token: default end, recall next, same original number, correct patient count and staff isolation',async()=>{
- const {json:{id}}=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Missed token QA',doctor:'QA'}});
+ const {json:{id}}=await call('/api/clinics',{method:'POST',user:clinicOwner,body:{name:'Missed token QA',doctor:'QA'}});
  const base='/api/clinic/'+id,bookPath='/api/public/clinics/'+id+'/tokens';
 
- assert.equal((await call(base+'/staff',{method:'POST',user:owner,body:{email:doctor.email,role:'reception'}})).status,201);
+ assert.equal((await call(base+'/staff',{method:'POST',user:clinicOwner,body:{email:doctor.email,role:'reception'}})).status,201);
  const visitors=Array.from({length:5},()=>randomUUID()),tokens=[];
  for(const visitor of visitors){const r=await call(bookPath,{method:'POST',body:{visitor}});assert.equal(r.status,201);tokens.push(r.json)}
  const [first,second,third,fourth,fifth]=tokens;
@@ -369,7 +380,7 @@ test('IST midnight resets connected queues and restarts numbering without deleti
  const {liveHub}=await import('../server/live.mjs');
  const db=new FixtureRepository(),local={...env,DB:db};
  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:Date.parse('2026-12-14T23:59:59+05:30')});
- const headers={'oai-authenticated-user-id':owner.id,'oai-authenticated-user-email':owner.email,origin,'content-type':'application/json'};
+ const headers={'oai-authenticated-user-id':clinicOwner.id,'oai-authenticated-user-email':clinicOwner.email,origin,'content-type':'application/json'};
  async function post(path,body){
   const response=await worker.fetch(new Request(origin+path,{headers,method:'POST',body:JSON.stringify(body)}),local);
   assert.equal(response.status,201);return response.json();

@@ -38,7 +38,7 @@ test('local HTTP owner login, session, logout and origin/host enforcement',async
  try{
   assert.equal((await fetch(origin+'/api/health')).status,200);
   const request=(path,{method='GET',cookie,body,headers={}}={})=>fetch(origin+path,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{}),...(body!==undefined?{'Content-Type':'application/json',Origin:origin}:{})},body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'});
-  const login=await request('/api/auth/login',{method:'POST',body:{email:base.OWNER_EMAIL,password}});
+  const login=await request('/api/auth/admin-login',{method:'POST',body:{email:base.OWNER_EMAIL,password}});
   assert.equal(login.status,200);assert.equal((await login.json()).super,true);
   const cookie=login.headers.get('set-cookie');
   assert.match(cookie,/^clinicflow_local_dev_session=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Lax/);

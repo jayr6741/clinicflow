@@ -59,7 +59,7 @@ test('portable deployment: real HTTP, Mongo repository, credentials, isolation a
   const spoof={'oai-authenticated-user-id':'fake','oai-authenticated-user-email':vars.OWNER_EMAIL};
   assert.equal((await worker.fetch(new Request(origin+'/api/super/overview',{headers:spoof}),env)).status,401);
   assert.equal((await request('/api/super/overview',{headers:spoof})).status,401);
-  const owner=await request('/api/auth/login',{method:'POST',body:{email:vars.OWNER_EMAIL,password}});
+  const owner=await request('/api/auth/admin-login',{method:'POST',body:{email:vars.OWNER_EMAIL,password}});
   assert.equal(owner.status,200);assert.equal(owner.json.super,true);
   assert.match(owner.set,/Secure; HttpOnly; SameSite=Lax/);
   const duplicate=await request('/api/auth/register',{method:'POST',body:{email:vars.OWNER_EMAIL,password}});assert.equal(duplicate.status,409);
