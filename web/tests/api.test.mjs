@@ -407,3 +407,26 @@ test('IST midnight resets connected queues and restarts numbering without deleti
   assert.equal((await old.json()).status,'Expired');
  }finally{await reader.cancel()}
 });
+
+test('Super Admin clinic list includes only the registered clinic owner email',async()=>{
+ const created=await call('/api/clinics',{method:'POST',user:clinicOwner,body:{name:'Email display QA',doctor:'Dr QA'}});
+ assert.equal(created.status,201);
+ const id=created.json.id;
+ const newStaff='email-qa-reception@example.com';
+ await DB.insert('members',{clinic_id:id,email:newStaff,user_id:'qa-reception',role:'reception',created_at:Date.now()-10000});
+ const legacyId=randomUUID();
+ await DB.insert('clinics',{id:legacyId,name:'Legacy clinic without owner',doctor:'Dr Legacy',created_at:Date.now()});
+ const overview=await call('/api/super/overview',{user:owner});
+ assert.equal(overview.status,200);
+ assert.equal(overview.json.clinics.find(c=>c.id===id).ownerEmail,clinicOwner.email);
+ assert.equal(overview.json.clinics.find(c=>c.id===legacyId).ownerEmail,null);
+ assert.equal(overview.json.clinics.find(c=>c.id===other).ownerEmail,outsider.email);
+ assert.ok(!JSON.stringify(overview.json).includes(newStaff));
+ assert.equal((await call('/api/super/overview',{user:clinicOwner})).status,403);
+ assert.equal((await call('/api/super/overview')).status,401);
+ const publicView=await call('/api/public/clinics/'+id);
+ assert.equal(publicView.status,200);
+ assert.equal('ownerEmail' in publicView.json,false);
+ assert.equal('email' in publicView.json,false);
+ assert.match(readFileSync('components/Workspace.tsx','utf8'),/Clinic email/);
+});

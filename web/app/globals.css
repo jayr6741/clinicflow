@@ -194,3 +194,7 @@
 .missed-turn .patient-ring{border-color:#eabf73;color:#8a530a;box-shadow:none}
 .missed-turn .patient-hint{background:#fff4df;color:#704300;padding:12px;border-radius:12px}
 @media(max-width:720px){.missed-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.missed-actions .btn{white-space:normal;min-width:0}.missed-actions .btn:last-child{grid-column:1/-1}.tokenhero .missed-skip{width:100%}}
+
+/* Keep long registered clinic emails readable on desktop and stacked mobile rows. */
+.clinic-owner-email{display:inline-block;min-width:0;max-width:220px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1080px){.clinic-owner-email{max-width:100%;text-align:right}}

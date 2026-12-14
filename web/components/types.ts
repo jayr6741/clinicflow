@@ -11,7 +11,7 @@ export interface Plan{id:string;name:string;price:number;description:string}
 export interface Order{provider_order:string;plan_name:string;amount:number;mode:string;status:string;expires_at:number|null;clinic?:string}
 export interface Billing{subscription:Subscription;paymentConfigured:boolean;mode:string|null;orders:Order[]}
 export interface Trial{status:string;expiresAt?:number|null;daysRemaining?:number}
-export interface AdminClinic{id:string;name:string;doctor:string;status:string;subscription:Subscription;trial?:Trial}
+export interface AdminClinic{id:string;name:string;doctor:string;ownerEmail:string|null;status:string;subscription:Subscription;trial?:Trial}
 export interface AdminData{clinics:AdminClinic[];orders:Order[];plans:Plan[];revenue:number;trialPolicy:{days:number}}
 export interface Gateway{configured:boolean;mode:string|null;webhookUrl:string;source:string;missing:string[];invalid:boolean}
 export interface Staff{email:string;role:Role;linked:number}
