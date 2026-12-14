@@ -1,7 +1,7 @@
 # Credentials — ClinicFlow MongoDB version
 
 ## Server only
-For local development copy .env.example to .env only when .env does not yet exist. Fill OWNER_EMAIL, MONGODB_URI, MONGODB_DB and OWNER_INITIAL_PASSWORD for a new database, then npm run dev. Missing encryption and notification keys are generated only for an empty database, and the initial password is cleared after owner creation. Existing installations must preserve their original keys, email and database. For production use npm run init:env only on a fresh private environment and configure its HTTPS origin before deployment. Edit it privately. Never submit any password, API key secret, or MongoDB URI in public chat, commit, or export to the Flutter app.
+For local development, npm install (or npm ci) automatically creates .env from .env.example only when no .env exists. CI/production installs skip the hook. Fill OWNER_EMAIL, MONGODB_URI, MONGODB_DB and OWNER_INITIAL_PASSWORD for a new database, then npm run dev. Missing encryption and notification keys are generated only for an empty database, and the initial password is cleared after owner creation. Existing installations must preserve their original keys, email and database. For production use npm run init:env only on a fresh private environment and configure its HTTPS origin before deployment. Edit it privately. Never submit any password, API key secret, or MongoDB URI in public chat, commit, or export to the Flutter app.
 
 | Environment name | Source |
 |---|---|

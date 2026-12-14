@@ -1,6 +1,6 @@
 {
   "name": "clinicflow-mongodb",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,8 @@
     "test:integration": "node scripts/require-test-db.mjs && npm test",
     "test:replica": "node scripts/test-replica.mjs",
     "init:db": "node --env-file=.env scripts/init-db.mjs",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "postinstall": "node scripts/ensure-env.mjs"
   },
   "dependencies": {
     "mongoose": "9.13.4",

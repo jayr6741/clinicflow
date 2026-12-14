@@ -1,4 +1,4 @@
-# ClinicFlow MongoDB 2.0.3 — 14 December 2026
+# ClinicFlow MongoDB 2.0.4 — 14 December 2026
 
 Next.js + TypeScript web interface, Node.js 24 API, MongoDB + Mongoose database and Flutter Android/iOS staff app. Razorpay payment functionality is preserved (merchant credentials are not included). All runtime records live in MongoDB; there is no SQLite runtime, D1 binding, or mixed database.
 
@@ -43,9 +43,8 @@ One-time install (PowerShell):
 cd web
 $env:MONGOMS_DISABLE_POSTINSTALL="1"
 npm ci
-Copy-Item .env.example .env
 ```
-If you already have a working .env, keep it instead of copying over it. On macOS/Linux, use `MONGOMS_DISABLE_POSTINSTALL=1 npm ci` and `cp .env.example .env` only when no .env exists.
+A normal local npm install or npm ci creates .env from .env.example automatically, only if it is missing. Existing .env files are never overwritten. On macOS/Linux, use `MONGOMS_DISABLE_POSTINSTALL=1 npm ci`. CI/production installs skip template creation; npm run dev also has the missing-file fallback.
 
 Edit private `web/.env` (never commit):
 ```dotenv
@@ -66,7 +65,7 @@ Open the exact configured PUBLIC_ORIGIN, e.g. http://localhost:4000. The first r
 
 ## Production preparation (manual, secure deployment)
 
-Set a fixed HTTPS PUBLIC_ORIGIN, production database and separate keys. Use `npm run init:env` only when creating a new private environment; never regenerate existing account encryption or VAPID keys. The script defaults to local development settings, so change those for production. Keep OWNER_INITIAL_PASSWORD out of deployment configuration. If you want real payments, configure all three merchant keys using your own Razorpay account; leave them blank for trial-only local testing.
+Set a fixed HTTPS PUBLIC_ORIGIN, production database and separate keys. Use `npm run init:env` before installing dependencies when creating a new private production environment, or provision the credentials through your hosting platform. The local install hook skips CI/production. Never regenerate existing account encryption or VAPID keys. The script defaults to local development settings, so change those for production. Keep OWNER_INITIAL_PASSWORD out of deployment configuration. If you want real payments, configure all three merchant keys using your own Razorpay account; leave them blank for trial-only local testing.
 
 ```bash
 npm run build

@@ -1,5 +1,5 @@
 // Local-only, idempotent bootstrap. Never auto-promote a user or overwrite existing secrets.
-import {copyFileSync,constants,chmodSync,readFileSync,writeFileSync,renameSync,unlinkSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,unlinkSync,existsSync} from 'node:fs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
 import {parseEnv} from 'node:util';
@@ -8,6 +8,7 @@ import {openDatabase} from '../server/database.mjs';
 import {definitions} from '../server/models.mjs';
 import {initializeOwner} from '../server/owner.mjs';
 import {createEncryptedVapid} from './vapid-env.mjs';
+import {ensureLocalEnv} from './ensure-env.mjs';
 
 const keys=['CONFIG_ENCRYPTION_KEY','WEB_PUSH_VAPID_ENCRYPTED','OWNER_INITIAL_PASSWORD'];
 const envLine=(name)=>new RegExp('^[ \\t]*(?:export[ \\t]+)?'+name+'[ \\t]*=[^\\r\\n]*','gm');
@@ -29,8 +30,7 @@ function writeLocalEnv(path,original,updates){
  return updated;
 }
 export async function prepareLocalDevelopment({envFile=resolve('.env'),template=resolve('.env.example'),connect=openDatabase,log=console.log,systemEnv=process.env}={}){
- try{copyFileSync(template,envFile,constants.COPYFILE_EXCL);chmodSync(envFile,0o600);log('Created .env from .env.example. Fill in OWNER_EMAIL, MONGODB_URI and OWNER_INITIAL_PASSWORD, then run npm run dev again.')}
- catch(e){if(e.code!=='EEXIST')throw e}
+ if(ensureLocalEnv({envFile,template}))log('Created .env from .env.example. Fill in OWNER_EMAIL, MONGODB_URI and OWNER_INITIAL_PASSWORD, then run npm run dev again.');
  let text=readFileSync(envFile,'utf8');
  const local=parseEnv(text);
  // .env is authoritative for this local process; inherited deployment flags still prevent production bootstrap.
