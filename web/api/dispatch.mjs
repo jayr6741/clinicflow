@@ -1,3 +1,4 @@
+import {liveHub} from '../server/live.mjs';
 // Vercel Node.js function. The same built worker serves HTML, protected pages,
 // static assets and APIs so QR URLs and native session cookies stay same-origin.
 import worker from '../dist/server/index.js';
@@ -16,6 +17,7 @@ async function connection(cfg){
 }
 const error=(status,message)=>Response.json({error:message},{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export function createHandler(getConfig=()=>readConfig(),getConnection=connection){
+ let live;
  return async function handler(request){
   try{
    const cfg=getConfig(),incoming=new URL(request.url);
@@ -45,7 +47,16 @@ export function createHandler(getConfig=()=>readConfig(),getConnection=connectio
    }
    const requireDB=target.pathname.startsWith('/api/')||/^\/super-admin\/?$/.test(target.pathname);
    const db=requireDB?(await getConnection(cfg)).DB:null;
-   return await worker.fetch(new Request(target,{method:request.method,headers:h,body}),{...cfg.workerEnv,DB:db});
+   const req=new Request(target,{method:request.method,headers:h,body,signal:request.signal});
+   const env={...cfg.workerEnv,DB:db};
+   if(db&&target.pathname.startsWith('/api/live/')){
+    live??=liveHub(worker,env,true);
+    const stream=live.subscribe(req);
+    if(stream)return stream;
+   }
+   const response=await worker.fetch(req,env);
+   if(response.ok&&body)live?.publish(target.pathname);
+   return response;
   }catch(e){console.error('ClinicFlow function error:',e?.name||'Error');return error(503,'Service temporarily unavailable. Check deployment configuration.')}
  }
 }

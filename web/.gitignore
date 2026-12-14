@@ -12,3 +12,9 @@ data/
 *.sqlite-shm
 *.tsbuildinfo
 next-env.d.ts
+*.log
+.vercel/
+coverage/
+*.key
+*.p12
+*.pfx

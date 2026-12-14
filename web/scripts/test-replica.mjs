@@ -1,7 +1,7 @@
 import {MongoMemoryReplSet} from 'mongodb-memory-server';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-const repl=await MongoMemoryReplSet.create({binary:{version:process.env.MONGOMS_VERSION||'7.0.28'},replSet:{count:1,storageEngine:'wiredTiger'},instanceOpts:[{args:['--nounixsocket','--setParameter','diagnosticDataCollectionEnabled=false']}]});
+const repl=await MongoMemoryReplSet.create({binary:{version:process.env.MONGOMS_VERSION||'7.0.28'},replSet:{count:1,storageEngine:'wiredTiger'},instanceOpts:[{args:[...(process.platform==='win32'?[]:['--nounixsocket']),'--setParameter','diagnosticDataCollectionEnabled=false']}]});
 console.log('Temporary MongoDB replica set started for isolated testing.');
 try{
  const cmd=process.platform==='win32'?'npm.cmd':'npm';

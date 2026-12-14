@@ -1,19 +1,44 @@
-# Local credentials and generated files
+# Local configuration and signing credentials
 .env
 .env.*
 !.env.example
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+
+# Web dependencies and generated output
 node_modules/
 .next/
+.vercel/
 out/
 dist/
 dist-test/
-.data/
-data/
-.dart_tool/
-build/
-__pycache__/
-*.pyc
 *.tsbuildinfo
+next-env.d.ts
+
+# Flutter and Python tooling
+/mobile/app/
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local data, logs and test output
+data/
+.data/
 *.sqlite*
+*.log
+coverage/
+.pytest_cache/
+
+# Editor and OS files
+.idea/
+*.swp
 .DS_Store
-mobile/app/
+Thumbs.db
+Desktop.ini

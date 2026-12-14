@@ -49,6 +49,7 @@ try{
  assert.equal((await call('/api/super/overview',{user:outsider})).status,403);
  const created=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Test Clinic',doctor:'Dr Test'}});assert.equal(created.status,201);cid=created.json.id;
  const c2=await call('/api/clinics',{method:'POST',user:outsider,body:{name:'Other Clinic',doctor:'Dr Other'}});other=c2.json.id;
+ await DB.update('clinic_trials',{clinic_id:cid},{$set:{expires_at:Date.now()-1}});
  assert.equal((await call('/api/clinic/'+cid+'/queue',{user:owner})).status,402);
  assert.equal((await call('/api/clinic/'+cid+'/queue',{user:outsider})).status,403);
  assert.equal((await call('/api/public/clinics/'+cid)).status,423);
@@ -61,20 +62,25 @@ try{
   assert.equal(await DB.findOne('platform_settings',{key:'razorpay'}),null);
   const status=await call('/api/super/settings',{user:owner});assert.equal(status.json.configured,true);assert.doesNotMatch(JSON.stringify(status.json),/secret_key_123|webhook-secret-long|ABCD1234/);
   assert.equal((await call('/api/super/settings',{method:'POST',user:owner,body:{keySecret:'attempted-overwrite'}})).status,400);
-  const o=await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:owner,body:{planId:'starter',period:'monthly',amount:1}});assert.equal(o.status,200);assert.equal(o.json.amount,49900);const pay='pay_'+o.json.orderId.split('_')[1];
+  const o=await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:owner,body:{planId:'term-3',amount:1}});assert.equal(o.status,200);assert.equal(o.json.amount,49900);const pay='pay_'+o.json.orderId.split('_')[1];
   const invalid=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:owner,body:{razorpay_order_id:o.json.orderId,razorpay_payment_id:pay,razorpay_signature:'0'.repeat(64)}});assert.equal(invalid.status,400);
   const validBody={razorpay_order_id:o.json.orderId,razorpay_payment_id:pay,razorpay_signature:H('secret_key_123',o.json.orderId+'|'+pay)};
   assert.equal((await call('/api/clinic/'+other+'/payments/verify',{method:'POST',user:outsider,body:validBody})).status,400);
-  const v=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:owner,body:validBody});assert.equal(v.status,200);assert.equal(v.json.subscription.status,testMode==='live'?'Active':'No plan');
+  const v=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:owner,body:validBody});assert.equal(v.status,200);assert.equal(v.json.subscription.status,testMode==='live'?'Active':'Expired');
   const repeat=await call('/api/clinic/'+cid+'/payments/verify',{method:'POST',user:owner,body:validBody});assert.equal(repeat.status,200);assert.equal(repeat.json.subscription.expiresAt,v.json.subscription.expiresAt);
  }
  assert.equal((await call('/api/public/clinics/'+cid)).status,200);
+ for(const [planId,amount] of [['term-6',99900],['term-12',199900]]){
+  const result=await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:owner,body:{planId,amount:1}});
+  assert.equal(result.json.amount,amount);
+ }
+ assert.equal((await call('/api/clinic/'+cid+'/payments/order',{method:'POST',user:owner,body:{planId:'term-3',period:'12 months'}})).status,400);
  let visitor=randomUUID();let first=await call('/api/public/clinics/'+cid+'/tokens',{method:'POST',body:{visitor}});assert.equal(first.status,201);patient=first.json;assert.equal(patient.number,1);
  let duplicate=await call('/api/public/clinics/'+cid+'/tokens',{method:'POST',body:{visitor}});assert.equal(duplicate.json.id,patient.id);
  let second=await call('/api/public/clinics/'+cid+'/tokens',{method:'POST',body:{visitor:randomUUID()}});assert.equal(second.json.number,2);assert.equal(second.json.ahead,1);assert.equal('estimatedMinutes' in second.json,false);
  assert.equal((await call('/api/clinic/'+cid+'/staff',{method:'POST',user:owner,body:{email:doctor.email,role:'reception'}})).status,201);
  assert.equal((await call('/api/clinic/'+cid+'/staff',{user:doctor})).status,403);
- assert.equal((await call('/api/clinic/'+cid+'/queue/next',{method:'POST',user:doctor,body:{expectedServingId:null}})).status,200);
+ assert.equal((await call('/api/clinic/'+cid+'/queue/next',{method:'POST',user:doctor,body:{expectedServingId:null}})).status,409);
  let tracked=await call('/api/public/tokens/'+patient.id);assert.equal(tracked.json.status,'Serving');assert.equal(tracked.json.nowServing,1);
  let tracked2=await call('/api/public/tokens/'+second.json.id);assert.equal(tracked2.json.ahead,1);
  assert.equal((await call('/api/clinic/'+cid+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:patient.id}})).status,200);
@@ -106,52 +112,44 @@ test('manual Super Admin URL is protected without exposing an admin switch in th
 });
 
 test('free trial access, admin adjustment, expiration, suspension, auto policy and genuine revenue isolation',async()=>{
- const path=id=>'/api/super/clinics/'+id+'/trial';
+
  const clinicPath=id=>'/api/clinic/'+id;
  const policy='/api/super/trial-policy';
  const revenueBefore=(await call('/api/super/overview',{user:owner})).json.revenue;
  const newClinic=await call('/api/clinics',{method:'POST',user:outsider,body:{name:'Trial clinic',doctor:'Dr Trial'}});
  assert.equal(newClinic.status,201);const trialId=newClinic.json.id;
- assert.equal((await call(clinicPath(trialId)+'/queue',{user:outsider})).status,402);
- assert.equal((await call(path(trialId),{method:'PATCH',user:outsider,body:{action:'set',days:7}})).status,403);
- assert.equal((await call(path(trialId),{method:'PATCH',body:{action:'set',days:7}})).status,401);
- assert.equal((await call(path(trialId),{method:'PATCH',user:owner,body:{action:'set',days:0}})).status,400);
- assert.equal((await call(path('does-not-exist'),{method:'PATCH',user:owner,body:{action:'set',days:7}})).status,404);
- const granted=await call(path(trialId),{method:'PATCH',user:owner,body:{action:'set',days:7}});
- assert.equal(granted.status,200);assert.equal(granted.json.subscription.source,'trial');assert.equal(granted.json.subscription.status,'Active');assert.equal(granted.json.trial.daysRemaining,7);
+ assert.equal((await call(clinicPath(trialId)+'/queue',{user:outsider})).status,200);
+
+ const granted=await call(clinicPath(trialId),{user:outsider});
+ assert.equal(granted.status,200);assert.equal(granted.json.subscription.source,'trial');assert.equal(granted.json.subscription.status,'Active');assert.equal(granted.json.subscription.daysRemaining,7);
  assert.equal((await call(clinicPath(trialId)+'/queue',{user:outsider})).status,200);
  assert.equal((await call('/api/public/clinics/'+trialId)).status,200);
  const token=await call('/api/public/clinics/'+trialId+'/tokens',{method:'POST',body:{visitor:randomUUID()}});assert.equal(token.status,201);
- assert.equal((await call(clinicPath(trialId)+'/queue/next',{method:'POST',user:outsider,body:{expectedServingId:null}})).status,200);
+ assert.equal((await call(clinicPath(trialId)+'/queue/next',{method:'POST',user:outsider,body:{expectedServingId:null}})).status,409);
  assert.equal((await call('/api/public/tokens/'+token.json.id)).json.status,'Serving');
- const extended=await call(path(trialId),{method:'PATCH',user:owner,body:{action:'extend',days:3}});assert.equal(extended.status,200);assert.equal(extended.json.trial.expiresAt,granted.json.trial.expiresAt+3*86400000);
- const shortened=await call(path(trialId),{method:'PATCH',user:owner,body:{action:'set',days:2}});assert.equal(shortened.status,200);assert.equal(shortened.json.trial.daysRemaining,2);
+
  assert.equal((await call('/api/super/clinics/'+trialId,{method:'PATCH',user:owner,body:{status:'Suspended'}})).status,200);
  assert.equal((await call(clinicPath(trialId)+'/queue',{user:outsider})).status,402);
  assert.equal((await call('/api/public/tokens/'+token.json.id)).status,423);
  assert.equal((await call('/api/super/clinics/'+trialId,{method:'PATCH',user:owner,body:{status:'Active'}})).status,200);
- assert.equal((await call(path(trialId),{method:'PATCH',user:owner,body:{action:'revoke'}})).json.trial.status,'Revoked');
- assert.equal((await call('/api/public/clinics/'+trialId)).status,423);
- assert.equal((await call(path(trialId),{method:'PATCH',user:owner,body:{action:'extend',days:3}})).status,409);
- assert.equal((await call(path(trialId),{method:'PATCH',user:owner,body:{action:'set',days:1}})).status,200);
+
  await DB.update('clinic_trials',{clinic_id:trialId},{$set:{expires_at:Date.now()-1}});
  assert.equal((await call(clinicPath(trialId),{user:outsider})).json.subscription.status,'Expired');
  assert.equal((await call('/api/public/clinics/'+trialId+'/tokens',{method:'POST',body:{visitor:randomUUID()}})).status,423);
  // Restoring a previously paid clinic's entitlement is a test fixture only.
  await DB.update('orders',{clinic_id:cid,mode:'live',status:'Paid'},{$set:{expires_at:Date.now()+86400000}},{many:true});
- assert.equal((await call(path(cid),{method:'PATCH',user:owner,body:{action:'set',days:7}})).json.subscription.source,'paid');
- assert.equal((await call(path(cid),{method:'PATCH',user:owner,body:{action:'revoke'}})).json.subscription.source,'paid');
- assert.equal((await call(policy,{method:'PATCH',user:outsider,body:{autoEnabled:true,days:14}})).status,403);
- assert.equal((await call(policy,{method:'PATCH',user:owner,body:{autoEnabled:true,days:366}})).status,400);
- assert.equal((await call(policy,{method:'PATCH',user:owner,body:{autoEnabled:true,days:14}})).status,200);
+
+ assert.equal((await call(policy,{method:'PATCH',user:outsider,body:{days:14}})).status,403);
+ assert.equal((await call(policy,{method:'PATCH',user:owner,body:{days:366}})).status,400);
+ assert.equal((await call(policy,{method:'PATCH',user:owner,body:{days:14}})).status,200);
  const auto=await call('/api/clinics',{method:'POST',user:outsider,body:{name:'Automatic clinic',doctor:'Dr Auto'}});assert.equal(auto.status,201);
  const sub=(await call(clinicPath(auto.json.id),{user:outsider})).json.subscription;assert.equal(sub.source,'trial');assert.equal(sub.daysRemaining,14);
  assert.equal((await call(clinicPath(trialId),{user:outsider})).json.subscription.status,'Expired');
  const overview=await call('/api/super/overview',{user:owner});assert.equal(overview.json.revenue,revenueBefore);assert.equal(overview.json.trialPolicy.days,14);assert.equal(overview.json.clinics.find(c=>c.id===auto.json.id).trial.status,'Active');
  assert.equal(await DB.count('orders',{clinic_id:{$in:[trialId,auto.json.id]}}),0);
  assert.equal((await call(policy,{method:'PATCH',user:owner,body:{autoEnabled:false,days:7}})).status,200);
- const without=await call('/api/clinics',{method:'POST',user:outsider,body:{name:'No auto trial',doctor:'Dr No Auto'}});assert.equal(without.status,201);
- assert.equal((await call(clinicPath(without.json.id),{user:outsider})).json.subscription.status,'No plan');
+ const without=await call('/api/clinics',{method:'POST',user:outsider,body:{name:'Automatic trial',doctor:'Dr No Auto'}});assert.equal(without.status,201);
+ assert.equal((await call(clinicPath(without.json.id),{user:outsider})).json.subscription.status,'Active');
  assert.equal((await call(clinicPath(auto.json.id),{user:outsider})).json.subscription.status,'Active');
 });
 
@@ -174,14 +172,17 @@ test('native accounts, password login, protected owner migration and staff invit
  const denied=await worker.fetch(new Request(origin+'/super-admin',{headers:{cookie:native.cookie}}),env);assert.equal(denied.status,403);
  const clinic=await request('/api/clinics',{method:'POST',cookie:native.cookie,body:{name:'Native form clinic',doctor:'Dr New'}});assert.equal(clinic.status,201);
  const newId=clinic.json.id;
- assert.equal((await request('/api/clinic/'+newId+'/queue',{cookie:native.cookie})).status,402);
+ const trial=await DB.findOne('clinic_trials',{clinic_id:newId});
+ assert.equal(trial.granted_at,stored.created_at);
+ assert.equal(trial.expires_at,stored.created_at+7*86400000);
+ assert.equal((await request('/api/clinic/'+newId+'/queue',{cookie:native.cookie})).status,200);
  const adminSetup=await request('/api/auth/legacy-setup',{method:'POST',user:owner,body:{password}});assert.equal(adminSetup.status,201);assert.equal(adminSetup.json.super,true);
  assert.equal((await request('/api/auth/legacy-setup',{method:'POST',body:{password}})).status,401);
  assert.equal((await request('/api/auth/legacy-setup',{method:'POST',user:owner,body:{password}})).status,409);
  const adminLogin=await login(owner.email);assert.equal(adminLogin.status,200);assert.equal(adminLogin.json.super,true);
  assert.equal((await request('/api/super/overview',{cookie:adminLogin.cookie})).status,200);
  assert.equal((await worker.fetch(new Request(origin+'/super-admin',{headers:{cookie:adminLogin.cookie}}),env)).status,200);
- assert.equal((await request('/api/super/clinics/'+newId+'/trial',{method:'PATCH',cookie:adminLogin.cookie,body:{action:'set',days:7}})).status,200);
+
  assert.equal((await request('/api/clinic/'+newId+'/queue',{cookie:native.cookie})).status,200);
  const newStaff='new-staff@example.com';
  const invited=await request('/api/clinic/'+newId+'/staff',{method:'POST',cookie:native.cookie,body:{email:newStaff,role:'reception'}});assert.equal(invited.status,201);assert.equal(invited.json.inviteCode.length,32);
@@ -215,7 +216,7 @@ test('native accounts, password login, protected owner migration and staff invit
 
 test('web push subscription, real encryption, VAPID signature, turn trigger and opt-out',async()=>{
  const created=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Push notification test',doctor:'Dr Push'}});assert.equal(created.status,201);const clinicId=created.json.id;
- assert.equal((await call('/api/super/clinics/'+clinicId+'/trial',{method:'PATCH',user:owner,body:{action:'set',days:7}})).status,200);
+
  const booked=await call('/api/public/clinics/'+clinicId+'/tokens',{method:'POST',body:{visitor:randomUUID()}});assert.equal(booked.status,201);
  const t=booked.json,pushPath='/api/public/tokens/'+t.id+'/push',keyPath=pushPath+'-key';
  const key=await call(keyPath);assert.equal(key.status,200);const b64=b=>Buffer.from(b).toString('base64url'),unb=s=>Buffer.from(s,'base64url');
@@ -230,8 +231,8 @@ test('web push subscription, real encryption, VAPID signature, turn trigger and 
  try{
   assert.equal((await call(pushPath,{method:'POST',body:{subscription:{...subscription,endpoint:'https://localhost/private'}}})).status,400);
   assert.equal((await call(pushPath,{method:'POST',body:data})).status,200);
-  assert.equal(deliveries.length,0);
-  assert.equal((await call('/api/clinic/'+clinicId+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:null}})).status,200);
+  assert.equal(t.status,'Serving');
+
   assert.equal(deliveries.length,1);
   const message=deliveries[0];assert.equal(message.headers['Content-Encoding'],'aes128gcm');assert.equal(message.redirect,'error');
   assert.match(message.headers.Authorization,/^vapid t=.+, k=/);
@@ -287,7 +288,7 @@ test('actual Next.js App Router export serves existing routes and hashed hydrati
 
 test('concurrency: simultaneous calls cannot skip patients; walk-in retries keep one token',async()=>{
  const created=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Concurrency QA',doctor:'QA'}});assert.equal(created.status,201);const id=created.json.id,base='/api/clinic/'+id;
- assert.equal((await call('/api/super/clinics/'+id+'/trial',{method:'PATCH',user:owner,body:{action:'set',days:7}})).status,200);
+
  const requestId=randomUUID();
  const results=await Promise.all([1,2,3].map(()=>call(base+'/queue',{method:'POST',user:owner,body:{alias:'QA visitor',requestId}})));
  assert.equal(new Set(results.map(r=>r.json.id)).size,1);assert.equal(results[0].json.number,1);
@@ -297,7 +298,7 @@ test('concurrency: simultaneous calls cannot skip patients; walk-in retries keep
  assert.equal(third.json.number,3);
  assert.equal((await call(base+'/queue/next',{method:'POST',user:owner,body:{}})).status,428);
  const race=await Promise.all([1,2].map(()=>call(base+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:null}})));
- assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+ assert.deepEqual(race.map(r=>r.status).sort(),[409,409]);
  const race2=await Promise.all([1,2].map(()=>call(base+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:first}})));
  assert.deepEqual(race2.map(r=>r.status).sort(),[200,409]);
  const queue=(await call(base+'/queue',{user:owner})).json.tokens;
@@ -313,7 +314,7 @@ test('concurrency: simultaneous calls cannot skip patients; walk-in retries keep
 test('missed token: default end, recall next, same original number, correct patient count and staff isolation',async()=>{
  const {json:{id}}=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Missed token QA',doctor:'QA'}});
  const base='/api/clinic/'+id,bookPath='/api/public/clinics/'+id+'/tokens';
- assert.equal((await call('/api/super/clinics/'+id+'/trial',{method:'PATCH',user:owner,body:{action:'set',days:7}})).status,200);
+
  assert.equal((await call(base+'/staff',{method:'POST',user:owner,body:{email:doctor.email,role:'reception'}})).status,201);
  const visitors=Array.from({length:5},()=>randomUUID()),tokens=[];
  for(const visitor of visitors){const r=await call(bookPath,{method:'POST',body:{visitor}});assert.equal(r.status,201);tokens.push(r.json)}
@@ -323,7 +324,7 @@ test('missed token: default end, recall next, same original number, correct pati
  const waiting=async()=>(await call(base+'/queue',{user:doctor})).json.tokens.filter(t=>t.status==='Waiting').map(t=>t.number);
  // Old database rows can lack queue_order (null fallback here).
  await DB.update('tokens',{id:third.id},{$set:{queue_order:null}});
- assert.equal((await post('/queue/next',{expectedServingId:null})).status,200);
+ assert.equal((await post('/queue/next',{expectedServingId:null})).status,409);
  const initial=(await DB.findOne('tokens',{id:first.id})).called_at;
  assert.equal((await post('/queue/skip',{expectedServingId:first.id},outsider)).status,403);
  const race=await Promise.all([post('/queue/skip',{expectedServingId:first.id,expectedCalledAt:initial}),post('/queue/skip',{expectedServingId:first.id,expectedCalledAt:initial})]);
@@ -359,6 +360,39 @@ test('missed token: default end, recall next, same original number, correct pati
  await DB.update('tokens',{id:second.id},{$set:{status:'Missed',active:true,day:'2000-01-01'}});
  assert.equal((await track(second)).status,'Expired');
  assert.equal((await post('/queue/'+second.id+'/rejoin',{})).status,409);
- assert.equal((await call('/api/super/clinics/'+id+'/trial',{method:'PATCH',user:owner,body:{action:'revoke'}})).status,200);
+ await DB.update('clinic_trials',{clinic_id:id},{$set:{expires_at:Date.now()-1}});
  assert.equal((await post('/queue/skip',{expectedServingId:fourth.id})).status,402);
+});
+
+test('IST midnight resets connected queues and restarts numbering without deleting yesterday',async t=>{
+ const {FixtureRepository}=await import('./test-repository.mjs');
+ const {liveHub}=await import('../server/live.mjs');
+ const db=new FixtureRepository(),local={...env,DB:db};
+ t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:Date.parse('2026-12-14T23:59:59+05:30')});
+ const headers={'oai-authenticated-user-id':owner.id,'oai-authenticated-user-email':owner.email,origin,'content-type':'application/json'};
+ async function post(path,body){
+  const response=await worker.fetch(new Request(origin+path,{headers,method:'POST',body:JSON.stringify(body)}),local);
+  assert.equal(response.status,201);return response.json();
+ }
+ const {id}=await post('/api/clinics',{name:'Midnight clinic',doctor:'Test'});
+ const path='/api/public/clinics/'+id+'/tokens';
+ const visitor=randomUUID(),first=await post(path,{visitor});
+ const second=await post(path,{visitor:randomUUID()});
+ assert.equal(second.number,2);
+ const hub=liveHub(worker,local);
+ const reader=hub.subscribe(new Request(origin+'/api/live/staff/'+id,{headers})).body.getReader();
+ const read=async()=>JSON.parse(new TextDecoder().decode((await reader.read()).value).slice(6)).tokens;
+ try{
+  await reader.read();
+  assert.deepEqual((await read()).map(x=>x.status),['Serving','Waiting']);
+  t.mock.timers.tick(1000);
+  t.mock.timers.tick(25);
+  assert.deepEqual(await read(),[]);
+  const fresh=await post(path,{visitor});
+  assert.equal(fresh.number,1);assert.equal(fresh.status,'Serving');
+  assert.notEqual(fresh.id,first.id);
+  assert.equal(await db.count('tokens',{clinic_id:id,day:'2026-12-14'}),2);
+  const old=await worker.fetch(new Request(origin+'/api/public/tokens/'+first.id),local);
+  assert.equal((await old.json()).status,'Expired');
+ }finally{await reader.cancel()}
 });

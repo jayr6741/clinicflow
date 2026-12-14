@@ -1,8 +1,9 @@
+import {liveHub,pipeLive} from './live.mjs';
 import {createServer} from 'node:http';
 import {isIP} from 'node:net';
 const MAX_BODY=110000;
 export function createClinicServer(worker,env,origin){
- const tasks=new Set();
+ const tasks=new Set(), live=liveHub(worker,env);
  const context={waitUntil(p){const task=Promise.resolve(p).catch(()=>{}).finally(()=>tasks.delete(task));tasks.add(task)}};
  const server=createServer(async(req,res)=>{
   try{
@@ -24,7 +25,11 @@ export function createClinicServer(worker,env,origin){
    const chunks=[];let total=0;
    for await(const chunk of req){total+=chunk.length;if(total>MAX_BODY){res.writeHead(413);res.end('Request too large');return}chunks.push(chunk)}
    const hasBody=!['GET','HEAD'].includes(req.method);
-   const response=await worker.fetch(new Request(url,{method:req.method,headers,body:hasBody?Buffer.concat(chunks):undefined}),env,context);
+   const request=new Request(url,{method:req.method,headers,body:hasBody?Buffer.concat(chunks):undefined});
+   const stream=live.subscribe(request);
+   if(stream?.ok)return pipeLive(stream,res);
+   const response=stream??await worker.fetch(request,env,context);
+   if(hasBody&&response.ok)live.publish(url.pathname);
    res.statusCode=response.status;
    response.headers.forEach((value,name)=>{if(name!=='set-cookie')res.setHeader(name,value)});
    const cookies=response.headers.getSetCookie();
