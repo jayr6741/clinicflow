@@ -1,7 +1,7 @@
 # Credentials — ClinicFlow MongoDB version
 
 ## Server only
-Run npm run init:env in web/ to produce a private .env file with encryption and notification keys. It defaults to localhost for development; use a separate development database and change PUBLIC_ORIGIN to a real HTTPS origin before deploying. Edit it privately. Never submit any password, API key secret, or MongoDB URI in public chat, commit, or export to the Flutter app.
+For local development copy .env.example to .env only when .env does not yet exist. Fill OWNER_EMAIL, MONGODB_URI, MONGODB_DB and OWNER_INITIAL_PASSWORD for a new database, then npm run dev. Missing encryption and notification keys are generated only for an empty database, and the initial password is cleared after owner creation. Existing installations must preserve their original keys, email and database. For production use npm run init:env only on a fresh private environment and configure its HTTPS origin before deployment. Edit it privately. Never submit any password, API key secret, or MongoDB URI in public chat, commit, or export to the Flutter app.
 
 | Environment name | Source |
 |---|---|
@@ -15,7 +15,7 @@ Run npm run init:env in web/ to produce a private .env file with encryption and 
 | RAZORPAY_KEY_SECRET | Matching merchant secret key. |
 | RAZORPAY_WEBHOOK_SECRET | Unique strong random webhook secret (minimum 16 characters), same in Razorpay dashboard. |
 | PORT | Local server port (3000 default; ignored by Vercel). |
-| OWNER_INITIAL_PASSWORD | One-time private shell environment variable (14+ characters), ONLY for init:owner. Unset afterward. |
+| OWNER_INITIAL_PASSWORD | One-time only. Local fresh database: 8+ characters in private .env; npm run dev clears it after use. Production: 14+ characters in a private shell variable for init:owner; unset afterward and never deploy it. |
 
 A typical Atlas URI format (placeholders only):
 ```

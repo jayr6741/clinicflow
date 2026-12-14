@@ -3,7 +3,8 @@ export async function initializeOwner(db,env,password){
  const mail=env.OWNER_EMAIL?.trim().toLowerCase(),key=env.CONFIG_ENCRYPTION_KEY;
  if(!mail||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail))throw Error('Set OWNER_EMAIL first');
  if(!/^[a-f0-9]{64}$/i.test(key||''))throw Error('Invalid CONFIG_ENCRYPTION_KEY');
- if(typeof password!=='string'||password.length<14||password.length>128)throw Error('Use an initial owner password of 14–128 characters');
+ const min=env.LOCAL_DEV_HTTP===true?8:14;
+ if(typeof password!=='string'||password.length<min||password.length>128)throw Error('Use an initial owner password of '+min+'–128 characters');
  const existing=await db.findOne('accounts',{email:mail});
  if(existing)throw Error('Owner account already exists; this command never resets or elevates an account');
  const salt=randomBytes(16).toString('hex');

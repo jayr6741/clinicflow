@@ -1,4 +1,4 @@
-# ClinicFlow MongoDB 2.0.2 — 14 December 2026
+# ClinicFlow MongoDB 2.0.3 — 14 December 2026
 
 Next.js + TypeScript web interface, Node.js 24 API, MongoDB + Mongoose database and Flutter Android/iOS staff app. Razorpay payment functionality is preserved (merchant credentials are not included). All runtime records live in MongoDB; there is no SQLite runtime, D1 binding, or mixed database.
 
@@ -34,24 +34,42 @@ ClinicFlow_MongoDB/
   docs/               credentials, QA, migration and deploy instructions
 ```
 
-## Set up the database and build
+## Run locally (Windows / macOS / Linux)
 
-Use Node.js 24, npm and MongoDB Atlas or a **replica set**, not a standalone MongoDB server. Multi-document transactions are required for queue and entitlement consistency.
+Use Node.js 24, npm and MongoDB Atlas or a **replica set**. A standalone MongoDB server is not sufficient for queue and entitlement transactions.
 
-```bash
-cd ClinicFlow_MongoDB/web
-MONGOMS_DISABLE_POSTINSTALL=1 npm ci
-npm run build
-npm test
-npm run init:env
+One-time install (PowerShell):
+```powershell
+cd web
+$env:MONGOMS_DISABLE_POSTINSTALL="1"
+npm ci
+Copy-Item .env.example .env
 ```
+If you already have a working .env, keep it instead of copying over it. On macOS/Linux, use `MONGOMS_DISABLE_POSTINSTALL=1 npm ci` and `cp .env.example .env` only when no .env exists.
 
-The environment variable on the npm command avoids an optional test MongoDB binary download during installation (on Windows PowerShell use `$env:MONGOMS_DISABLE_POSTINSTALL="1"; npm ci`). Only the isolated replica-set test command downloads a test binary if absent.
+Edit private `web/.env` (never commit):
+```dotenv
+PUBLIC_ORIGIN=http://localhost:4000
+PORT=4000
+OWNER_EMAIL=your-owner-email@example.com
+OWNER_INITIAL_PASSWORD=your-unique-local-password
+MONGODB_URI=YOUR_MONGODB_CONNECTION_STRING
+MONGODB_DB=clinicflow_dev
+```
+On a new, empty development database, `npm run dev` generates missing encryption and Web Push keys, initializes MongoDB collections/indexes, creates the first owner and clears OWNER_INITIAL_PASSWORD from .env after creation. Local testing accepts a password of 8–128 characters; prefer a longer password. Existing accounts and keys are never overwritten. Preserve the existing .env keys and owner email when updating an existing installation, and use a separate development MongoDB database, never real patient data. The existing owner password stays unchanged if you edit OWNER_INITIAL_PASSWORD later.
 
-Edit the generated private `.env` (do not commit): set your MongoDB Atlas connection URI, database name and owner email. Keep the default local origin for development, or set the actual HTTPS origin for deployment. Encryption and Web Push VAPID secrets are created automatically. Add real Razorpay keys when ready; leave all three empty to allow only trial access.
-
-Initialize indexes and owner from your trusted workstation/server before deploying:
+Start with the same command every time:
 ```bash
+npm run dev
+```
+Open the exact configured PUBLIC_ORIGIN, e.g. http://localhost:4000. The first run builds the frontend/API, and later runs reuse an unchanged build. It binds only to loopback and uses a separate local HTTP session cookie. Sign in as owner via http://localhost:4000/login?next=%2Fsuper-admin. Super Admin is only accessible to the configured owner; clinic accounts cannot enter it. The normal production start command and Vercel require HTTPS. The mobile app still needs a reachable HTTPS deployment.
+
+## Production preparation (manual, secure deployment)
+
+Set a fixed HTTPS PUBLIC_ORIGIN, production database and separate keys. Use `npm run init:env` only when creating a new private environment; never regenerate existing account encryption or VAPID keys. The script defaults to local development settings, so change those for production. Keep OWNER_INITIAL_PASSWORD out of deployment configuration. If you want real payments, configure all three merchant keys using your own Razorpay account; leave them blank for trial-only local testing.
+
+```bash
+npm run build
 npm run init:db
 read -rsp "Choose a unique 14+ character owner password: " OWNER_INITIAL_PASSWORD
 echo
@@ -59,21 +77,7 @@ export OWNER_INITIAL_PASSWORD
 npm run init:owner
 unset OWNER_INITIAL_PASSWORD
 ```
-The owner creation command refuses to overwrite an existing account. For PowerShell, set the one-time environment variable privately before running init:owner, then remove it. Never add the raw password to source or a deployed environment. See docs/CREDENTIALS.md.
-
-## Run locally (Windows / macOS / Linux)
-
-In `web/.env`, set:
-```dotenv
-PUBLIC_ORIGIN=http://localhost:3000
-PORT=3000
-MONGODB_DB=clinicflow_dev
-```
-Use a separate development MongoDB replica-set database, real database credentials and your own local test owner. Keep the generated encryption and VAPID keys. After running the initialization commands above, run:
-```bash
-npm run dev
-```
-Open http://localhost:3000 (or set PUBLIC_ORIGIN to http://127.0.0.1:3000 and use that exact URL). The dev command builds the frontend/API and binds to loopback. It uses an isolated cookie name for local HTTP. `npm start` and Vercel require HTTPS; do not expose the development server on a public interface or use production patient data locally. Mobile devices must use a reachable HTTPS deployment; localhost on your phone is not your PC.
+The production owner initialization command requires at least 14 characters and refuses to overwrite an existing account. On PowerShell, set the one-time environment variable privately using Read-Host -AsSecureString and remove it afterward. No production database, keys, passwords or merchant credentials are bundled. See docs/CREDENTIALS.md.
 
 ## Vercel
 Use the `web/` directory as your Vercel project root, Framework Preset Other, Node.js 24. The included vercel.json routes the same-origin web and API paths to a serverless Node handler. Set a fixed PUBLIC_ORIGIN for your actual HTTPS production domain; configure environment variables and initialize MongoDB first. See docs/VERCEL_DEPLOY.md. The adapter was tested locally against a real MongoDB replica set; it has not been deployed to your Vercel account or tested against your real Atlas account.
