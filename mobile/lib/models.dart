@@ -34,7 +34,9 @@ class QueueToken {
       : id = data['id'] as String,
         number = (data['number'] as num).toInt(),
         alias = data['alias']?.toString() ?? 'Walk-in visitor',
-        status = data['status']?.toString() ?? 'Waiting';
+        status = data['status']?.toString() ?? 'Waiting',
+        calledAt = (data['called_at'] as num?)?.toInt();
   final String id, alias, status;
   final int number;
+  final int? calledAt;
 }

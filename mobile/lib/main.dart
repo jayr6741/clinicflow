@@ -325,6 +325,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     return null;
   }
   List<QueueToken> get waiting => tokens.where((t) => t.status == 'Waiting').toList();
+  List<QueueToken> get missed => tokens.where((t) => t.status == 'Missed').toList();
   @override
   void initState() {
     super.initState(); WidgetsBinding.instance.addObserver(this);
@@ -424,18 +425,29 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     ));
   }
   Future<void> next() async {
-    final current = serving?.id;
+    final current = serving?.id, calledAt = serving?.calledAt;
     await refresh();
     if (!mounted || error != null) return;
-    if (serving?.id != current) {
+    if (serving?.id != current || serving?.calledAt != calledAt) {
       toast(context, 'Queue changed on another device. Check the current token.');
       return;
     }
-    await action(() => api.post('$base/queue/next', {'expectedServingId': current}));
+    await action(() => api.post('$base/queue/next', {'expectedServingId': current, 'expectedCalledAt': calledAt}));
+  }
+  Future<void> skip(QueueToken t) async {
+    final path = base;
+    final yes = await confirm(context, 'Skip token #${t.number}?', 'Mark this patient as absent and call the next waiting token.');
+    if (!yes || !mounted || clinic == null || base != path) return;
+    await action(() => api.post('$path/queue/skip', {'expectedServingId': t.id, 'expectedCalledAt': t.calledAt}));
+  }
+  Future<void> rejoin(QueueToken t, String placement) async {
+    final path = base;
+    await action(() => api.post('$path/queue/${Uri.encodeComponent(t.id)}/rejoin', {'placement': placement, 'expectedCalledAt': t.calledAt}));
   }
   Future<void> cancel(QueueToken t) async {
-    final yes = await confirm(context, 'Cancel token #${t.number}?', 'The patient will be removed from the waiting list.');
-    if (yes && mounted) await action(() => api.post('$base/queue/${Uri.encodeComponent(t.id)}/cancel'));
+    final path = base;
+    final yes = await confirm(context, 'Cancel token #${t.number}?', 'The patient’s token will be cancelled.');
+    if (yes && mounted && clinic != null && base == path) await action(() => api.post('$path/queue/${Uri.encodeComponent(t.id)}/cancel'));
   }
   Future<void> join() async {
     final code = await showDialog<String>(context: context, builder: (_) => const TextEntryDialog(
@@ -576,6 +588,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
           FilledButton.icon(onPressed: enabled && (current != null || waiting.isNotEmpty) ? next : null,
             style: FilledButton.styleFrom(backgroundColor: const Color(0xff9ee7d3), foregroundColor: ink),
             icon: const Icon(Icons.skip_next), label: Text(current == null ? 'Call next patient' : 'Complete & call next')),
+          if (current != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(onPressed: enabled ? () => skip(current) : null,
+              style: OutlinedButton.styleFrom(foregroundColor: const Color(0xffffdf9d), side: const BorderSide(color: Color(0xffffdf9d))),
+              icon: const Icon(Icons.person_off_outlined), label: const Text('Skip — patient absent')),
+          ],
         ])),
       const SizedBox(height: 14),
       FilledButton.icon(onPressed: enabled ? generateToken : null, icon: const Icon(Icons.add_circle_outline), label: const Text('Generate token')),
@@ -587,6 +605,20 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       if (waiting.isEmpty) const EmptyState(icon: Icons.groups_outlined, title: 'No patients waiting', detail: 'New tokens will appear here.'),
       for (final t in waiting) Padding(padding: const EdgeInsets.only(bottom: 8),
         child: tokenTile(t, trailing: IconButton(tooltip: 'Cancel token ${t.number}', onPressed: enabled ? () => cancel(t) : null, icon: const Icon(Icons.cancel_outlined)))),
+      const SizedBox(height: 18),
+      Text('Missed tokens (${missed.length})', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 6),
+      if (missed.isEmpty) const Text('No missed tokens.', style: TextStyle(color: muted)),
+      if (missed.isNotEmpty) const Text('When the patient returns, rejoin using the same token. The current consultation continues.', style: TextStyle(color: muted)),
+      for (final t in missed) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ListTile(contentPadding: EdgeInsets.zero, leading: CircleAvatar(backgroundColor: const Color(0xffffedc8), foregroundColor: const Color(0xff814c0a), child: Text('#${t.number}')),
+            title: Text(t.alias), subtitle: const Text('Missed')),
+          FilledButton.icon(onPressed: enabled ? () => rejoin(t, 'end') : null, icon: const Icon(Icons.playlist_add), label: const Text('Rejoin at end')),
+          OutlinedButton.icon(onPressed: enabled ? () => rejoin(t, 'next') : null, icon: const Icon(Icons.skip_next), label: const Text('Recall next')),
+          TextButton(onPressed: enabled ? () => cancel(t) : null, child: const Text('Cancel token')),
+        ]))),
+
     ]);
   }
   Widget metric(String label, int count, IconData icon) => Card(child: Padding(padding: const EdgeInsets.all(15),
@@ -601,15 +633,15 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     title: Text(t.alias, maxLines: 2, overflow: TextOverflow.ellipsis),
     subtitle: Align(alignment: Alignment.centerLeft,
       child: Container(margin: const EdgeInsets.only(top: 4), padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(color: t.status == 'Cancelled' ? const Color(0xffffeded) : pale, borderRadius: BorderRadius.circular(8)),
-        child: Text(t.status, style: TextStyle(color: t.status == 'Cancelled' ? const Color(0xff9a3939) : darkTeal,
+        decoration: BoxDecoration(color: t.status == 'Cancelled' ? const Color(0xffffeded) : t.status == 'Missed' ? const Color(0xffffedc8) : pale, borderRadius: BorderRadius.circular(8)),
+        child: Text(t.status, style: TextStyle(color: t.status == 'Cancelled' ? const Color(0xff9a3939) : t.status == 'Missed' ? const Color(0xff814c0a) : darkTeal,
           fontSize: 11, fontWeight: FontWeight.w600)))),
     trailing: trailing));
   Widget historyPage() => wrap([
     const Text('Today’s tokens', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: ink)),
     const SizedBox(height: 12),
     if (tokens.isEmpty) const EmptyState(icon: Icons.history, title: 'No tokens today', detail: 'Today’s token activity will appear here.'),
-    for (final token in tokens.reversed) Padding(padding: const EdgeInsets.only(bottom: 8), child: tokenTile(token)),
+    for (final token in ([...tokens]..sort((a,b) => b.number.compareTo(a.number)))) Padding(padding: const EdgeInsets.only(bottom: 8), child: tokenTile(token)),
   ]);
   Widget qrPage(Membership c) {
     final link = api.web('/book/${Uri.encodeComponent(c.id)}').toString();

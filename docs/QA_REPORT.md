@@ -16,6 +16,8 @@
 
 - v2.0.4: Local npm postinstall creates a private blank .env and leaves any existing .env byte-for-byte unchanged; verified with a real two-install npm lifecycle smoke test. CI and production installs skip automatic template creation. All 21 replica-set regression/integration tests passed.
 
+- v2.1.0: Missed patient workflow (Skip & call next, Rejoin at end, Recall next) implemented in staff web and Flutter. The production Next.js build and TypeScript checks passed; **22/22 regression/integration tests passed** against a real temporary MongoDB 7.0.28 replica set. New regression checks confirm preserved token identity, rebooking deduplication, priority ordering, patient count, legacy null order, staff isolation, expiration, concurrency and repeat encrypted push delivery with an intercepted push provider. Four Python mobile configuration tests passed. Flutter/Dart builds and real-device browser notification testing remain pending.
+
 ## Not verified
 - No Vercel or real Atlas deployment/account access in this turn; local temporary real MongoDB tests passed, not a cloud-specific production acceptance test. No source customer data migration or portal switching.
 - Live Razorpay integration requires the merchant's own keys and webhook; the automated tests deliberately used mocked merchant responses, no real charge occurred.

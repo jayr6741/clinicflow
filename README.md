@@ -1,4 +1,4 @@
-# ClinicFlow MongoDB 2.0.4 — 14 December 2026
+# ClinicFlow MongoDB 2.1.0 — 14 December 2026
 
 Next.js + TypeScript web interface, Node.js 24 API, MongoDB + Mongoose database and Flutter Android/iOS staff app. Razorpay payment functionality is preserved (merchant credentials are not included). All runtime records live in MongoDB; there is no SQLite runtime, D1 binding, or mixed database.
 
@@ -110,3 +110,6 @@ The previous hosted ClinicFlow site stays unchanged (D1). It is NOT connected to
 - `MONGODB_TEST_URI=... npm run test:integration`: runs the same suite against an explicitly supplied test replica set, always using and dropping a newly named clinicflow_qa_* database. Never point this at production. The test database user needs permissions to create/drop disposable databases.
 
 Read docs/QA_REPORT.md. Verify a real Vercel deployment, production Atlas connection, device builds and a genuine payment before accepting clinic users and patient data.
+
+## Missed tokens
+When the current patient is absent, staff select **Skip — patient absent**. The original token is marked Missed and the next waiting patient is called. When the patient returns, staff choose **Rejoin at end** (default/API) or **Recall next** (immediately after the current consultation). The token number remains the same, the displayed waiting count follows the actual queue, and any opted-in browser receives another turn alert when recalled. Missed tokens expire at the clinic's daily rollover; they can also be cancelled by staff. The same operations are available to doctor and receptionist in web and Flutter. Existing MongoDB records remain compatible; no new indexes or manual migration are required.

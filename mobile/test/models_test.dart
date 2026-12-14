@@ -29,4 +29,12 @@ void main() {
     expect(token.number, 4);
     expect(token.status, 'Waiting');
   });
+  test('missed and recalled tokens preserve number and call identity', () {
+    final missed = QueueToken.fromJson({'id':'same','number':5,'status':'Missed','called_at':100});
+    final recalled = QueueToken.fromJson({'id':'same','number':5,'status':'Serving','called_at':200});
+    expect(missed.id, recalled.id);
+    expect(missed.number, recalled.number);
+    expect(missed.status, 'Missed');
+    expect(recalled.calledAt, 200);
+  });
 }

@@ -1,7 +1,7 @@
 name: clinicflow_mobile
 description: ClinicFlow staff app for Clinic / Doctor and Receptionist.
 publish_to: none
-version: 2.0.1+6
+version: 2.1.0+7
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:

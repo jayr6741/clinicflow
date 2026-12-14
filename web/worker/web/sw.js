@@ -11,7 +11,7 @@ self.addEventListener('push',event=>{
   let data;try{data=event.data?.json()}catch{return}
   if(!data||!Number.isSafeInteger(data.number)||data.number<1||!(/^[\w-]{1,80}$/.test(data.clinicId))||!(/^[\w-]{1,80}$/.test(data.tokenId)))return;
   const l=copy[data.lang]||copy.en;
-  await self.registration.showNotification(l.title,{body:l.body(data.number),tag:'clinicflow-turn-'+data.tokenId,icon:'/icon-192.png',badge:'/icon-192.png',vibrate:[200,100,200],data:{path:'/book/'+data.clinicId}});
+  await self.registration.showNotification(l.title,{body:l.body(data.number),tag:'clinicflow-turn-'+data.tokenId,renotify:true,icon:'/icon-192.png',badge:'/icon-192.png',vibrate:[200,100,200],data:{path:'/book/'+data.clinicId}});
  })());
 });
 self.addEventListener('notificationclick',event=>{

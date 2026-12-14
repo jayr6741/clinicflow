@@ -252,7 +252,13 @@ test('web push subscription, real encryption, VAPID signature, turn trigger and 
   const t2=(await call('/api/public/clinics/'+clinicId+'/tokens',{method:'POST',body:{visitor:randomUUID()}})).json;
   assert.equal((await call('/api/public/tokens/'+t2.id+'/push',{method:'POST',body:data})).status,200);
   assert.equal((await call('/api/public/tokens/'+t2.id+'/push',{method:'DELETE',body:{subscription}})).status,200);
-  assert.equal((await call('/api/clinic/'+clinicId+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:t.id}})).status,200);assert.equal(deliveries.length,1);
+  assert.equal((await call('/api/clinic/'+clinicId+'/queue/skip',{method:'POST',user:owner,body:{expectedServingId:t.id}})).status,200);assert.equal(deliveries.length,1);
+  assert.equal((await call('/api/public/tokens/'+t.id)).json.status,'Missed');
+  assert.equal((await call(pushPath,{method:'POST',body:data})).status,200);assert.equal(deliveries.length,1);
+  assert.equal((await call('/api/clinic/'+clinicId+'/queue/'+t.id+'/rejoin',{method:'POST',user:owner,body:{placement:'next'}})).status,200);
+  assert.equal((await call('/api/clinic/'+clinicId+'/queue/next',{method:'POST',user:owner,body:{expectedServingId:t2.id}})).status,200);
+  assert.equal(deliveries.length,2,'recall sends a second turn alert for the original token');
+  assert.equal((await call(pushPath,{method:'POST',body:data})).status,200);assert.equal(deliveries.length,2);
   // Asset and install manifest.
   const sw=await worker.fetch(new Request(origin+'/sw.js'),env);assert.equal(sw.status,200);assert.match(await sw.text(),/showNotification/);
   const manifest=await worker.fetch(new Request(origin+'/manifest.webmanifest?clinic='+clinicId),env);assert.equal((await manifest.json()).start_url,'/book/'+clinicId);
@@ -302,4 +308,57 @@ test('concurrency: simultaneous calls cannot skip patients; walk-in retries keep
  assert.equal(replay.json.id,first);assert.equal((await call(base+'/queue',{user:owner})).json.tokens.length,3);
  const malformed=await worker.fetch(new Request(origin+base+'/queue',{method:'POST',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':owner.id,'oai-authenticated-user-email':owner.email},body:'null'}),env);
  assert.equal(malformed.status,400);
+});
+
+test('missed token: default end, recall next, same original number, correct patient count and staff isolation',async()=>{
+ const {json:{id}}=await call('/api/clinics',{method:'POST',user:owner,body:{name:'Missed token QA',doctor:'QA'}});
+ const base='/api/clinic/'+id,bookPath='/api/public/clinics/'+id+'/tokens';
+ assert.equal((await call('/api/super/clinics/'+id+'/trial',{method:'PATCH',user:owner,body:{action:'set',days:7}})).status,200);
+ assert.equal((await call(base+'/staff',{method:'POST',user:owner,body:{email:doctor.email,role:'reception'}})).status,201);
+ const visitors=Array.from({length:5},()=>randomUUID()),tokens=[];
+ for(const visitor of visitors){const r=await call(bookPath,{method:'POST',body:{visitor}});assert.equal(r.status,201);tokens.push(r.json)}
+ const [first,second,third,fourth,fifth]=tokens;
+ const post=(path,body,user=doctor)=>call(base+path,{method:'POST',user,body});
+ const track=async(t)=>(await call('/api/public/tokens/'+t.id)).json;
+ const waiting=async()=>(await call(base+'/queue',{user:doctor})).json.tokens.filter(t=>t.status==='Waiting').map(t=>t.number);
+ // Old database rows can lack queue_order (null fallback here).
+ await DB.update('tokens',{id:third.id},{$set:{queue_order:null}});
+ assert.equal((await post('/queue/next',{expectedServingId:null})).status,200);
+ const initial=(await DB.findOne('tokens',{id:first.id})).called_at;
+ assert.equal((await post('/queue/skip',{expectedServingId:first.id},outsider)).status,403);
+ const race=await Promise.all([post('/queue/skip',{expectedServingId:first.id,expectedCalledAt:initial}),post('/queue/skip',{expectedServingId:first.id,expectedCalledAt:initial})]);
+ assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await track(first)).status,'Missed');
+ assert.equal((await track(second)).status,'Serving');
+ const same=await call(bookPath,{method:'POST',body:{visitor:visitors[0]}});
+ assert.equal(same.json.id,first.id);assert.equal(same.json.number,1);assert.equal(same.json.status,'Missed');
+ const rejoin='/queue/'+first.id+'/rejoin';
+ assert.equal((await post(rejoin,{placement:'next'},outsider)).status,403);
+ assert.equal((await post(rejoin,{placement:'elsewhere'})).status,400);
+ assert.equal((await post(rejoin,{})).status,200);
+ assert.deepEqual(await waiting(),[3,4,5,1]);
+ assert.equal((await track(first)).ahead,4);
+ assert.equal((await post(rejoin,{placement:'next'})).status,409);
+ const sixth=(await call(bookPath,{method:'POST',body:{visitor:randomUUID()}})).json;
+ assert.equal(sixth.number,6);assert.deepEqual(await waiting(),[3,4,5,1,6]);
+ // Skip #2 and recall it as the next patient without replacing #3.
+ const oldSecondCall=(await DB.findOne('tokens',{id:second.id})).called_at;
+ assert.equal((await post('/queue/skip',{expectedServingId:second.id})).status,200);
+ assert.equal((await post('/queue/'+second.id+'/rejoin',{placement:'next'})).status,200);
+ assert.equal((await track(third)).status,'Serving');assert.deepEqual(await waiting(),[2,4,5,1,6]);
+ assert.equal((await track(second)).ahead,1);
+ assert.equal((await track(fourth)).ahead,2);
+ assert.equal((await post('/queue/next',{expectedServingId:third.id})).status,200);
+ assert.equal((await track(second)).status,'Serving');assert.equal((await track(second)).number,2);
+ assert.equal((await post('/queue/skip',{expectedServingId:second.id,expectedCalledAt:oldSecondCall})).status,409);
+ assert.equal((await post('/queue/skip',{expectedServingId:second.id})).status,200);
+ assert.equal((await post('/queue/'+second.id+'/cancel',{})).status,200);
+ assert.equal((await track(second)).status,'Cancelled');
+ assert.equal((await post('/queue/'+second.id+'/rejoin',{})).status,409);
+ // Prior-day missed tokens expire and cannot enter today's queue.
+ await DB.update('tokens',{id:second.id},{$set:{status:'Missed',active:true,day:'2000-01-01'}});
+ assert.equal((await track(second)).status,'Expired');
+ assert.equal((await post('/queue/'+second.id+'/rejoin',{})).status,409);
+ assert.equal((await call('/api/super/clinics/'+id+'/trial',{method:'PATCH',user:owner,body:{action:'revoke'}})).status,200);
+ assert.equal((await post('/queue/skip',{expectedServingId:fourth.id})).status,402);
 });

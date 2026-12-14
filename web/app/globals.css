@@ -182,3 +182,15 @@
 .manual-token-result .btn{min-height:48px;width:100%}
 
 @source inline("hidden");
+
+/* Missed tokens stay separate from the active waiting queue. */
+.tokenhero .missed-skip{display:flex;margin:10px auto 0;background:#fff2da;color:#704300;border:1px solid #e5b95c;justify-content:center;white-space:normal}
+.missed-section{margin-top:16px}
+.missed-list{display:grid;gap:12px}
+.missed-item{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border:1px solid #e6e9e9;border-radius:14px;padding:12px}
+.missed-identity{display:flex;align-items:center;gap:12px;min-width:0;overflow-wrap:anywhere}
+.missed-identity .pill{margin-top:4px}
+.missed-actions{display:flex;flex-wrap:wrap;gap:8px}
+.missed-turn .patient-ring{border-color:#eabf73;color:#8a530a;box-shadow:none}
+.missed-turn .patient-hint{background:#fff4df;color:#704300;padding:12px;border-radius:12px}
+@media(max-width:720px){.missed-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.missed-actions .btn{white-space:normal;min-width:0}.missed-actions .btn:last-child{grid-column:1/-1}.tokenhero .missed-skip{width:100%}}
