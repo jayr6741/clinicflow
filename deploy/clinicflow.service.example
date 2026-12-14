@@ -1,0 +1,22 @@
+# Install as /etc/systemd/system/clinicflow.service after adapting paths.
+[Unit]
+Description=ClinicFlow SaaS API and web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=clinicflow
+Group=clinicflow
+WorkingDirectory=/opt/clinicflow/web
+ExecStart=/usr/bin/node --env-file=.env server/index.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

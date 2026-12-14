@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "vercel-static",
+  "functions": {
+    "api/dispatch.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "dist/server/index.js"
+    }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/api/dispatch?__cf_path=/" },
+    { "source": "/:path*", "destination": "/api/dispatch?__cf_path=:path*" }
+  ]
+}

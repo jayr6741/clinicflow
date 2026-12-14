@@ -1,0 +1,18 @@
+# ClinicFlow MongoDB QA — 14 December 2026
+
+## Verified
+- Web Next.js 16.3.4 build and TypeScript checking completed successfully.
+- Converted runtime to Mongoose 9.13.4 on Node.js 24.24.0, using 13 MongoDB collections. No SQL/D1 compatibility adapter or local SQLite persistence remains.
+- Real MongoDB 7.0.28 temporary replica set: **14/14 regression and integration tests passed**. The tests created and removed randomly named disposable databases; no external or real clinic records were involved.
+- Actual Mongoose schema and DB indexes, transaction rollback, persisted records across separate Mongo connections, race-safe queue Next, unique active visitors/tokens, repeated walk-in request ID, patient QR/live status, role isolation, password sessions, owner bootstrap, free trial expiry/adjustments, clinic suspension, mocked Razorpay test/live verification, VAPID signature/encryption, Next.js route/asset integrity.
+- Fresh archive extraction: npm ci, Next.js build and 14/14 fixture tests succeeded. The extracted production entrypoint then initialized encrypted environment, real MongoDB indexes and owner, started the actual Node server and passed health plus owner password login against a temporary real replica set.
+- Real HTTP server integration and local Vercel fetch handler tested (including URL rewrite simulation, cookie authentication, spoofed identity rejection, origin check and body limit).
+- Restored the stylesheet that the previous downloaded source archive lacked; the new package builds from complete source. Responsive web components and app UI were preserved.
+- Flutter API contract remains the same. The new app requires an explicit HTTPS deployment origin rather than silently using the older D1 host. Public mobile .env asset and optional build-time override were added, with fail-closed HTTPS validation. Four Python native setup/config-copy tests passed. Dart config tests are included but cannot be executed without the Flutter SDK.
+
+## Not verified
+- No Vercel or real Atlas deployment/account access in this turn; local temporary real MongoDB tests passed, not a cloud-specific production acceptance test. No source customer data migration or portal switching.
+- Live Razorpay integration requires the merchant's own keys and webhook; the automated tests deliberately used mocked merchant responses, no real charge occurred.
+- Browser push cryptography and API behavior checked, but real device permission and notification delivery need verification.
+- Flutter/Dart, Android SDK and Xcode are not available here; APK/IPA build, emulator and device tests remain pending, as does store approval.
+- Independent security/privacy review, load testing, backups, incident recovery, clinic data protection and production health checks must be completed before real clinic operations. The release is not guaranteed bug-free.

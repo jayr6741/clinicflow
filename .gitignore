@@ -1,0 +1,19 @@
+# Local credentials and generated files
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+out/
+dist/
+dist-test/
+.data/
+data/
+.dart_tool/
+build/
+__pycache__/
+*.pyc
+*.tsbuildinfo
+*.sqlite*
+.DS_Store
+mobile/app/

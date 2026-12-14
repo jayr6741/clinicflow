@@ -1,0 +1,5 @@
+# Optional VPS operation (MongoDB)
+- Configure an Atlas or TLS-authenticated MongoDB replica set, least-privilege user and secure network access. Keep the application and DB in nearby regions. Store server-only credentials in .env mode 0600.
+- Replace domain and paths in Nginx/systemd examples; provision TLS. Use a dedicated unprivileged service user. Run init:db and init:owner as documented. Run nginx -t, reload Nginx, enable/start service. Verify /api/health and logs. Do not publicly expose port 3000 or database port.
+- Use provider-supported consistent MongoDB backups and point-in-time recovery as appropriate; protect and encrypt backups and retain configuration keys separately. Test restores in a private staging environment. Never use a production URI in automated fixture tests.
+- Update in staging first, back up DB and keys, verify indexes and compatibility before deployment. Configure TLS renewal, backup monitoring, uptime/resource alerts and incident response. Don't log patient identifiers, passwords, sessions or provider secrets.

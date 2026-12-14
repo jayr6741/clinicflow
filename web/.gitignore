@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+dist-test/
+data/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.tsbuildinfo
+next-env.d.ts

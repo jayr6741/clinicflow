@@ -1,0 +1,184 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "../worker/web/style.css";
+
+.auth-form form>.btn{min-height:52px;width:100%}
+
+/* ClinicFlow mobile app shell — desktop workspace stays unchanged. */
+.mobile-tabbar,.mobile-role-chip{display:none}
+.patient-brand-mark{font-weight:900}
+@media screen and (max-width:900px){
+  :root{--app-surface:#f2f6f8;--app-ink:#16354a;--app-accent:#11776d}
+  body{background:var(--app-surface)}
+  .shell{min-height:100dvh;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+  .workspace-sidebar{height:auto;min-height:60px;padding:calc(9px + env(safe-area-inset-top)) 16px 9px;background:#17374d;position:sticky;top:0;z-index:4;box-shadow:0 2px 9px #17374d12}
+  .sidebar-head{width:100%;gap:10px}
+  .sidebar-head .brand .logo{width:38px;height:38px;border-radius:12px;flex:0 0 38px}
+  .sidebar-head .brand strong{font-size:20px;letter-spacing:-.65px}
+  .mobile-role-chip{display:inline-flex;align-items:center;max-width:46%;padding:7px 11px;border:1px solid #53778b;border-radius:20px;color:#e0f0f4;font-weight:650;font-size:12px;text-align:center;line-height:1.25}
+  .workspace-sidebar .workspace-nav,.workspace-sidebar.menu-open .workspace-nav,.workspace-sidebar .sidefoot{display:none}
+  .top{padding:12px 16px;gap:8px;box-shadow:none;background:#fff}
+  .workspace-title strong{display:none}
+  .workspace-title small{display:block;font-size:14px;color:#567083;line-height:1.4}
+  .workspace-controls{gap:0;flex:none}
+  .workspace-controls>.clinic-choice{width:100%;border-radius:12px;min-height:45px;font-weight:650;padding:10px 36px 10px 12px;background:#f5f8fa;border-color:#e0e9ee}
+  .workspace-controls>.dash-lang,.workspace-controls>.btn,.workspace-controls>.mobile-options-btn,.workspace-controls .workspace-actions,.workspace-controls.actions-open .workspace-actions{display:none}
+  .mobile-tabbar{position:fixed;z-index:6;bottom:0;left:0;right:0;display:flex;align-items:stretch;justify-content:space-evenly;gap:1px;padding:8px max(5px,env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));border-top:1px solid #dbe7eb;background:#fff;box-shadow:0 -5px 24px #1c3e4a12}
+  .mobile-tabbar button{min-width:0;min-height:58px;flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:3px 1px;border:0;border-radius:14px;background:transparent;color:#617b8b;font-size:12px;line-height:1.2;font-weight:650;text-align:center;white-space:normal;touch-action:manipulation}
+  .mobile-tabbar button.active{color:#096e64;font-weight:800}
+  .mobile-tab-icon{width:49px;height:31px;display:grid;place-items:center;border-radius:18px}
+  .mobile-tabbar button.active .mobile-tab-icon{background:#d8f0e9}
+  .mobile-tab-icon .ui-icon{width:24px;height:24px}
+  .mobile-tabbar button:active{background:#edf5f3}
+  .wrap{padding:18px 15px 24px}
+  .heading{margin-bottom:16px;gap:10px}
+  .heading .eyebrow{display:none}
+  .heading h1{font-size:clamp(24px,5.9vw,30px);margin:0 0 4px;letter-spacing:-.8px;color:var(--app-ink)}
+  .heading p{font-size:14px;line-height:1.45;color:#567083}
+  .card{border-radius:19px;border-color:#e1eaee;box-shadow:0 3px 13px #1c3e4a08;padding:17px}
+  .grid,.stack{gap:13px}
+  .stats{gap:10px;margin-bottom:14px}
+  .stat{padding:14px;min-height:108px}
+  .stat small{font-size:14px;line-height:1.25}
+  .stat .num{font-size:30px;line-height:1.05;margin:9px 0 5px;font-variant-numeric:tabular-nums}
+  .stat .sub{font-size:13px}
+  .btn{min-height:48px;font-size:15px;border-radius:13px}
+  .btn.small{min-height:44px;font-size:14px}
+  .heading>.btn,.tokenhero .btn,.form>.btn{min-height:53px}
+  .trial-banner{padding:13px;gap:10px;border-radius:16px;margin-bottom:15px}
+  .trial-banner-icon{height:38px;width:38px;flex:0 0 38px}
+  .trial-banner-copy{flex:1 1 170px}
+  .trial-banner-copy h2{font-size:15px}
+  .trial-banner-copy p{font-size:13px;line-height:1.4}
+  .trial-banner>.btn{min-height:44px}
+  .tokenhero{border-radius:22px;padding:20px}
+  .tokenhero .ring{width:126px;height:126px;margin:12px auto;font-size:50px}
+  .tokenhero h3{font-size:17px}
+  .table tr{border-radius:16px;padding:9px 13px;box-shadow:0 1px 4px #163b4608}
+  .footer{font-size:12px;margin-top:18px}
+  dialog.mobile-sheet{position:fixed;top:auto;bottom:0;left:0;right:0;margin:0 auto;padding:20px 16px calc(18px + env(safe-area-inset-bottom));width:min(100%,570px);max-width:100%;max-height:min(84dvh,720px);border-radius:25px 25px 0 0;overflow:auto;box-shadow:0 -12px 50px #142e4633;overscroll-behavior:contain}
+  dialog.mobile-sheet>.row{margin:4px 0 10px}
+  dialog.mobile-sheet>.row h2{font-size:23px;margin:0}
+  .mobile-sheet-grip{position:absolute;top:7px;left:calc(50% - 19px);height:4px;width:38px;border-radius:3px;background:#bdcdd3}
+  .mobile-sheet-profile{display:flex;gap:12px;align-items:center;padding:12px;background:#f0f6f6;border-radius:15px;margin-bottom:14px;min-width:0}
+  .mobile-profile-icon{height:42px;width:42px;flex:0 0 42px;background:#d9eee8;color:#11776d;border-radius:13px;display:grid;place-items:center}
+  .mobile-profile-icon .ui-icon{height:24px;width:24px}
+  .mobile-sheet-profile>div:last-child{min-width:0;overflow-wrap:anywhere}
+  .mobile-sheet-profile strong,.mobile-sheet-profile small{display:block}
+  .mobile-sheet-profile small{font-size:13px;color:#617887;margin-top:3px}
+  .mobile-sheet-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:18px}
+  .mobile-sheet-links button{display:flex;align-items:center;gap:10px;text-align:left;min-height:60px;border-radius:13px;border:1px solid #e0eaee;background:#fff;padding:10px;color:#324d60;font-size:14px;font-weight:650}
+  .mobile-sheet-links button .ui-icon{width:22px;height:22px;flex:0 0 22px}
+  .mobile-sheet-links button.selected{border-color:#9bd4c6;background:#e7f5ef;color:#11776d}
+  .mobile-sheet-account{border-top:1px solid #e0e9ee;padding-top:15px;display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mobile-sheet-account h3,.mobile-sheet-language{grid-column:1/-1}
+  .mobile-sheet-account h3{margin:0;font-size:15px;color:#5c7484}
+  .mobile-sheet-account .btn{min-width:0;white-space:normal;min-height:48px;font-size:14px}
+  .mobile-sheet-language select{min-height:48px;background:#f3f7f8}
+  #app:has(.mobile-tabbar) #toast{bottom:calc(86px + env(safe-area-inset-bottom));z-index:8}
+  /* Patient app: compact header, token ticket, and a permanent action bar. */
+  .public-page{max-width:620px;min-height:100dvh;padding:12px 14px calc(90px + env(safe-area-inset-bottom));}
+  .patient-top{position:sticky;top:0;z-index:3;background:var(--app-surface);padding:calc(7px + env(safe-area-inset-top)) 0 9px;margin:0 0 8px;gap:9px}
+  .patient-top .public-brand{font-size:20px;letter-spacing:-.55px;color:#193b4d;gap:8px}
+  .patient-brand-mark{display:grid;place-items:center;border-radius:12px;background:#d9eee8;color:#11776d;width:36px;height:36px;font-size:23px}
+  .patient-top .lang-select{min-width:0;width:100%;background:#e3eaf0;border-radius:13px;padding:4px}
+  .lang-select button{min-height:42px;border-radius:10px;font-weight:650;font-size:14px}
+  .patient-clinic{padding:10px 2px 14px}
+  .patient-clinic h1{font-size:25px;letter-spacing:-.65px;margin:5px 0}
+  .patient-clinic p{font-size:14px}
+  .patient-clinic .tag{font-size:12px;text-transform:uppercase;letter-spacing:.9px;color:#11776d}
+  .now-card{padding:16px 20px;border-radius:20px;background:linear-gradient(125deg,#18435f,#147c78);margin-bottom:12px;min-height:105px}
+  .now-number{font-size:47px;font-variant-numeric:tabular-nums;line-height:1.1}
+  .now-icon{background:#ffffff19;border-radius:16px}
+  .patient-token,.patient-start{border-radius:22px;padding:20px 16px}
+  .patient-ring{border-width:8px;box-shadow:0 0 0 5px #eaf6f1;font-variant-numeric:tabular-nums}
+  .patient-token .patient-metrics>div{background:#eaf3f5;border-radius:14px}
+  .patient-primary{min-height:60px;border-radius:16px!important;box-shadow:0 5px 12px #11776d24}
+  .patient-steps{gap:8px}
+  .patient-steps .step-icon{border-radius:14px}
+  .public-page .notify-card{border-radius:18px;box-shadow:none}
+  .patient-actionbar{position:fixed;z-index:5;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #dce7eb;padding:10px max(13px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left));display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;box-shadow:0 -6px 22px #173d4d10}
+  .patient-actionbar .btn{margin:0;min-height:52px;white-space:normal;line-height:1.3;font-size:14px;padding:9px 8px}
+  .patient-actionbar .ui-icon{width:21px;height:21px;flex:0 0 21px}
+  #app:has(.patient-actionbar) #toast{bottom:calc(84px + env(safe-area-inset-bottom));z-index:8}
+  /* App-style account onboarding, with no changes to the desktop layout. */
+  .auth-page{background:linear-gradient(155deg,#17374d 0,#11776d 230px,#eef4f5 231px);min-height:100dvh}
+  .auth-form-area{min-height:100dvh;padding:calc(22px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));align-items:start}
+  .auth-card{border:0;box-shadow:0 8px 32px #1b445b16;border-radius:24px;padding:23px 19px;width:100%;margin-top:34px}
+  .auth-mobile-brand{gap:10px;margin-bottom:24px;color:#17374d;font-size:21px}
+  .auth-mobile-brand .logo{height:46px;width:46px;border-radius:15px}
+  .auth-card h1{font-size:27px;letter-spacing:-.8px}
+  .auth-description{font-size:15px}
+  .auth-tabs{border-radius:13px;padding:4px}
+  .auth-tabs a{border-radius:10px}
+  .auth-form input{min-height:54px;border-radius:13px;background:#f8fafb}
+  .auth-form form>.btn,.auth-submit{min-height:55px;border-radius:15px;font-size:16px}
+}
+@media screen and (max-width:360px){
+  .wrap,.public-page{padding-left:10px;padding-right:10px}
+  .workspace-sidebar{padding-left:12px;padding-right:12px}
+  .mobile-tab-icon{width:43px}
+  .mobile-tabbar button{font-size:11px}
+  .mobile-role-chip{font-size:11px}
+  .card{padding:14px}
+  .auth-card{padding:19px 14px}
+  .mobile-sheet-links button{padding:9px 7px;gap:7px;font-size:13px}
+  .patient-actionbar{padding-left:9px;padding-right:9px}
+  .patient-actionbar .btn{font-size:13px}
+}
+@media print{.mobile-tabbar,.mobile-role-chip,.mobile-sheet,.patient-actionbar{display:none!important}.shell{padding-bottom:0!important}}
+
+/* Native mobile scrolling: a single unobtrusive vertical gesture surface.
+   Do not hide content or disable normal touch/keyboard scrolling. */
+@media screen and (max-width:900px){
+  html{
+    scrollbar-width:none;
+    overscroll-behavior-x:none;
+    overflow-x:clip;
+  }
+  body,#app,.shell,.main,.public-page,.auth-page{
+    max-width:100%;
+    min-width:0;
+    overflow-x:clip;
+  }
+  html::-webkit-scrollbar,body::-webkit-scrollbar,
+  dialog::-webkit-scrollbar,.tablebox::-webkit-scrollbar{
+    display:none;
+    width:0;
+    height:0;
+  }
+  dialog,.tablebox{
+    scrollbar-width:none;
+    overscroll-behavior-x:contain;
+  }
+  .tablebox{overflow:visible}
+  .table tr,.table td,.card,.mobile-sheet-links button,
+  .mobile-sheet-profile,.mobile-sheet-account .btn{
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
+  .qr-code,.qr-code svg,.qr-poster img{max-width:100%}
+  .mobile-tabbar,.patient-actionbar{max-width:100%;overflow-x:clip}
+  .wrap,.public-page{scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+}
+
+/* Password visibility toggle: masked by default, independently toggle each field. */
+.password-field{display:grid;gap:6px;min-width:0}
+.password-input-wrap{position:relative;min-width:0}
+.password-input-wrap input{display:block;width:100%;padding-right:57px}
+.password-eye{position:absolute;top:50%;right:5px;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;line-height:1;background:transparent;color:#486579;border:0;border-radius:10px;touch-action:manipulation}
+.password-eye svg{width:23px;height:23px;pointer-events:none}
+.password-eye:hover{background:#e2edf1;color:#11776d}
+.password-eye:focus-visible{outline:2px solid #11776d;outline-offset:0}
+.password-eye:active{background:#d8ebe6}
+.password-input-wrap input::-ms-reveal,.password-input-wrap input::-ms-clear{display:none}
+
+/* Reception-assisted booking: clear, immediately readable token confirmation. */
+.manual-token-result{display:grid;gap:12px;text-align:center;justify-items:stretch}
+.manual-token-result p{margin:0;color:#536b7b}
+.manual-token-icon{width:54px;height:54px;border-radius:50%;margin:0 auto;background:#dfefe7;display:grid;place-items:center;color:#11776d}
+.manual-token-icon .ui-icon{width:29px;height:29px}
+.manual-token-number{font-size:clamp(52px,12vw,80px);line-height:1.1;font-weight:850;letter-spacing:-2px;color:#11776d;background:#e8f5f0;border-radius:18px;padding:18px 12px;font-variant-numeric:tabular-nums}
+.manual-token-result .btn{min-height:48px;width:100%}
+
+@source inline("hidden");
