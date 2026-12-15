@@ -1,6 +1,6 @@
 'use client';
 import {watchQueue} from './live';
-import {announceQueueTurn,prepareQueueVoice} from './voice';
+import {announceQueueTurn,prepareQueueVoice,matchingNativeVoice} from './voice';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {api,post,patch,Button,Icon,Badge,Heading,Stat,Table,Form,Modal,ui,day,money,roleNames,subLabel,useLanguage,speak,ApiError,isLang} from './common';
@@ -15,6 +15,8 @@ const loadScript=(src:string,ready:()=>boolean)=>new Promise<void>((resolve,reje
 export default function Workspace({initial,superRoute,notify}:{initial:Session;superRoute:boolean;notify:Notify}){
  const [session,setSession]=useState(initial),[lang,setLang]=useLanguage('clinicflow-dash-lang'),[cid,setCid]=useState(initial.clinics[0]?.id||''),[page,setPage]=useState<Page>(superRoute?'overview':initial.clinics[0]?.role==='clinic'?'overview':initial.clinics.length?'queue':'register'),[clinic,setClinic]=useState<Clinic|null>(null),[sub,setSub]=useState<Subscription|undefined>(undefined),[tokens,setTokens]=useState<Token[]>([]),[staff,setStaff]=useState<Staff[]>([]),[billing,setBilling]=useState<Billing|null>(null),[plans,setPlans]=useState<Plan[]>([]),[admin,setAdmin]=useState<AdminData|null>(null),[gateway,setGateway]=useState<Gateway|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false),[menu,setMenu]=useState(false),[options,setOptions]=useState(false),[modal,setModal]=useState<{title:string;content:ReactNode}|null>(null);
  const [voiceLang,setVoiceLang]=useLanguage('clinicflow-voice-lang');
+ // Prime asynchronously loaded device voices before the first announcement.
+ useEffect(()=>{matchingNativeVoice(voiceLang)},[voiceLang]);
  const requestSeq=useRef(0),actionRef=useRef(false);
  const voiceContext=useRef<{cid:string;voiceLang:Lang;uiLang:Lang}|null>(null);
  useEffect(()=>{voiceContext.current={cid,voiceLang,uiLang:lang};return()=>{voiceContext.current=null}},[cid,voiceLang,lang]);

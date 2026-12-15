@@ -66,6 +66,26 @@ test('clinic queue uses real bundled Hindi/Gujarati audio even with only English
    assert.equal(paths.filter(x=>x==='/voice/'+lang+'-v1.mp3').length,1);
   }
   assert.equal(native.length,0);assert.equal(failures,0);
+  // When both languages are installed, use the identical native voice object
+  // selected by patient booking, not the lower-quality recorded pack.
+  const guVoice={lang:'gu-IN',name:'Gujarati device voice'},hiVoice={lang:'hi-IN',name:'Hindi device voice'};
+  globalThis.window.speechSynthesis.getVoices=()=>[{lang:'en-US'},guVoice,hiVoice];
+  const countBefore=played.length;
+  for(const [lang,voice] of [['gu',guVoice],['hi',hiVoice]]){
+   speak('Patient status',lang,()=>failures++);
+   const patientVoice=native.at(-1).voice;assert.equal(patientVoice,voice);
+   announceQueueTurn(20,lang,()=>failures++);
+   assert.equal(native.at(-1).voice,patientVoice);assert.equal(native.at(-1).text,queueAnnouncement(20,lang));
+  }
+  await new Promise(resolve=>setTimeout(resolve,10));assert.equal(played.length,countBefore);
+  // If the preferred native voice actually errors, continue with the same
+  // language's pack, not English and not a duplicate native utterance.
+  native.at(-1).onerror({error:'synthesis-failed'});
+  await new Promise(resolve=>setTimeout(resolve,10));
+  const hiIndex=JSON.parse(readFileSync('public/voice/hi-v1.json','utf8'));
+  assert.deepEqual(played.slice(countBefore).map(x=>x.slice(1)),['prefix','20','suffix'].map(k=>hiIndex.clips[k]));
+  globalThis.window.speechSynthesis.getVoices=()=>[{lang:'en-US'}];
+
   assert.deepEqual(queueVoiceClips(1234),['prefix','1','thousand','2','hundred','34','suffix']);
   assert.deepEqual(queueVoiceClips(12345678),['prefix','1','crore','23','lakh','45','thousand','6','hundred','78','suffix']);
   announceQueueTurn(19,'en',()=>failures++);assert.equal(native.at(-1).text,queueAnnouncement(19,'en'));

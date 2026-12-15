@@ -1,14 +1,23 @@
 import type {Lang} from './types';
 
+const voiceLocales:Record<Lang,string>={en:'en-IN',hi:'hi-IN',gu:'gu-IN'};
+// Patient and clinic share exactly the same device voice selection.
+export function matchingNativeVoice(lang:Lang):SpeechSynthesisVoice|undefined{
+ if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return undefined;
+ try{
+  const voices=window.speechSynthesis.getVoices();
+  return voices.find(v=>v.lang.toLowerCase()===voiceLocales[lang].toLowerCase())??voices.find(v=>v.lang.toLowerCase().split('-')[0]===lang);
+ }catch{return undefined}
+}
+
 // Speech is best-effort: browser autoplay rules and installed voices vary.
 export function speak(message:string,lang:Lang,onUnsupported:()=>void,requireLanguageVoice=false){
  if(typeof window==='undefined'||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){onUnsupported();return}
  try{
   window.speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(message);
-  u.lang={en:'en-IN',hi:'hi-IN',gu:'gu-IN'}[lang];
-  const voices=window.speechSynthesis.getVoices();
-  const voice=voices.find(v=>v.lang.toLowerCase()===u.lang.toLowerCase())??voices.find(v=>v.lang.toLowerCase().split('-')[0]===lang);
+  u.lang=voiceLocales[lang];
+  const voice=matchingNativeVoice(lang);
   if(!voice&&requireLanguageVoice){onUnsupported();return}
   if(voice)u.voice=voice;
   // A previous utterance may be intentionally cancelled by the replay button.
@@ -22,8 +31,8 @@ export function queueAnnouncement(number:number|null,lang:Lang):string{
  if(number===null)return {en:'No patients waiting.',hi:'अभी कोई मरीज इंतज़ार में नहीं है।',gu:'હાલ કોઈ દર્દી રાહ જોઈ રહ્યો નથી.'}[lang];
  return {en:'Token number '+number+', please come for your consultation.',hi:'टोकन नंबर '+number+', कृपया जांच के लिए आइए।',gu:'ટોકન નંબર '+number+', કૃપા કરીને તપાસ માટે આવો.'}[lang];
 }
-// For Hindi and Gujarati, bundled recordings remove dependence on installed
-// browser voices. Compose number clips using Indian number groups.
+// Hindi and Gujarati audio packs are a fallback when the shared patient
+// browser speech voice is unavailable. Compose clips using Indian number groups.
 type BundledLang='hi'|'gu';
 type VoicePack={buffer:AudioBuffer;clips:Record<string,[number,number]>};
 let context:AudioContext|undefined;
@@ -71,34 +80,54 @@ export function announceQueueTurn(number:number|null,lang:Lang,onUnsupported:()=
  playing=[];
  if(typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel();
  if(lang==='en'){speak(queueAnnouncement(number,lang),lang,onUnsupported);return}
- // If pack playback fails, use only a matching native voice, never the
- // English/default voice. The UI will report missing audio instead.
- const fallback=()=>{if(sequence===voiceSequence)speak(queueAnnouncement(number,lang),lang,onUnsupported,true)};
- prepareQueueVoice(lang);
- const ctx=context;if(!ctx){fallback();return}
- void (async()=>{
-  try{
-   const {buffer,clips}=await loadPack(lang,ctx);
-   if(sequence!==voiceSequence)return;
-   if(ctx.state==='suspended')await ctx.resume();
-   if(sequence!==voiceSequence)return;
-   if(ctx.state!=='running')throw Error('Audio unavailable');
-   const selected=queueVoiceClips(number).map(key=>{
-    const cue=clips[key];
-    if(!cue||!Number.isFinite(cue[0])||!Number.isFinite(cue[1])||cue[0]<0||cue[1]<=0||cue[0]+cue[1]>buffer.duration+.05)throw Error('Invalid audio cue');
-    return cue;
-   });
-   let when=ctx.currentTime+.035;
-   for(const [offset,duration] of selected){
-    const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);
-    playing.push(source);
-    source.onended=()=>{try{source.disconnect()}catch{}playing=playing.filter(node=>node!==source)};
-    source.start(when,offset,duration);when+=duration+.06;
+ const message=queueAnnouncement(number,lang);
+ let nativeAttempted=false,bundleAttempted=false;
+ const fail=()=>{if(sequence===voiceSequence)onUnsupported()};
+ const playNative=(onError:()=>void)=>{
+  if(sequence!==voiceSequence)return;
+  nativeAttempted=true;
+  speak(message,lang,()=>{if(sequence===voiceSequence)onError()},true);
+ };
+ const bundleFailed=()=>{
+  if(sequence!==voiceSequence)return;
+  // Never fall back to an unrelated English/default native voice.
+  if(!nativeAttempted&&matchingNativeVoice(lang))playNative(fail);
+  else fail();
+ };
+ const playBundled=()=>{
+  if(sequence!==voiceSequence||bundleAttempted)return;
+  bundleAttempted=true;
+  prepareQueueVoice(lang);
+  const ctx=context;if(!ctx){bundleFailed();return}
+  void (async()=>{
+   try{
+    const {buffer,clips}=await loadPack(lang,ctx);
+    if(sequence!==voiceSequence)return;
+    if(ctx.state==='suspended')await ctx.resume();
+    if(sequence!==voiceSequence)return;
+    if(ctx.state!=='running')throw Error('Audio unavailable');
+    const selected=queueVoiceClips(number).map(key=>{
+     const cue=clips[key];
+     if(!cue||!Number.isFinite(cue[0])||!Number.isFinite(cue[1])||cue[0]<0||cue[1]<=0||cue[0]+cue[1]>buffer.duration+.05)throw Error('Invalid audio cue');
+     return cue;
+    });
+    let when=ctx.currentTime+.035;
+    for(const [offset,duration] of selected){
+     const source=ctx.createBufferSource();source.buffer=buffer;source.connect(ctx.destination);
+     playing.push(source);
+     source.onended=()=>{try{source.disconnect()}catch{}playing=playing.filter(node=>node!==source)};
+     source.start(when,offset,duration);when+=duration+.06;
+    }
+   }catch{
+    if(sequence!==voiceSequence)return;
+    for(const source of playing){try{source.stop()}catch{}try{source.disconnect()}catch{}}
+    playing=[];bundleFailed();
    }
-  }catch{
-   if(sequence!==voiceSequence)return;
-   for(const source of playing){try{source.stop()}catch{}try{source.disconnect()}catch{}}
-   playing=[];fallback();
-  }
- })();
+  })();
+ };
+ // Unlock the fallback on the actual click as well. The native voice is the
+ // first choice, just as in Patient.tsx, and uses the same speak() function.
+ prepareQueueVoice(lang);
+ if(matchingNativeVoice(lang))playNative(playBundled);
+ else playBundled();
 }
