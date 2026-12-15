@@ -198,3 +198,7 @@
 /* Keep long registered clinic emails readable on desktop and stacked mobile rows. */
 .clinic-owner-email{display:inline-block;min-width:0;max-width:220px;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:1080px){.clinic-owner-email{max-width:100%;text-align:right}}
+
+/* Put the replay button beside the actual token; keep refresh full-width on mobile. */
+.patient-token .token-listen{margin-top:14px}
+.patient-actionbar.single-action{grid-template-columns:minmax(0,1fr)}
