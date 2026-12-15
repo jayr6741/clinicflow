@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PATIENT_TEXT} from '../components/copy.ts';
-import {speak,queueAnnouncement,announceQueueTurn,prepareQueueVoice,queueVoiceClips} from '../components/voice.ts';
+import {speak,queueAnnouncement} from '../components/voice.ts';
 
 test('booking voice uses the freshly generated token and live count in all three languages',()=>{
  const t={id:'qa-token',number:42,status:'Waiting',ahead:3,nowServing:39,clinic:'QA'};
@@ -42,68 +42,45 @@ test('speech chooses requested language and handles blocked playback without bre
 });
 
 
-test('clinic queue uses real bundled Hindi/Gujarati audio even with only English native voice',async()=>{
+test('clinic and patient use exactly the same native speech voice and locale for all three languages',()=>{
  const saved={window:globalThis.window,SpeechSynthesisUtterance:globalThis.SpeechSynthesisUtterance,fetch:globalThis.fetch};
- const native=[],played=[],paths=[];let failures=0,activeContext;
- class AudioMock{
-  constructor(){this.state='suspended';this.currentTime=0;this.destination={};activeContext=this}
-  resume(){this.state='running';return Promise.resolve()}
-  decodeAudioData(data){assert.ok(data.byteLength>100000);return Promise.resolve({duration:100})}
-  createBufferSource(){return {connect(){},disconnect(){},stop(){},start(when,offset,duration){played.push([when,offset,duration])}}}
- }
+ const native=[];let failures=0;
  try{
+  const voices=[{lang:'en-IN',name:'English device voice'},{lang:'hi-IN',name:'Hindi device voice'},{lang:'gu-IN',name:'Gujarati device voice'}];
   globalThis.SpeechSynthesisUtterance=class{constructor(message){this.text=message}};
-  globalThis.window={AudioContext:AudioMock,speechSynthesis:{cancel(){},getVoices(){return [{lang:'en-US'}]},speak(u){native.push(u)}}};
-  globalThis.fetch=async path=>{paths.push(path);const data=readFileSync('public'+path);return new Response(data)};
-  for(const lang of ['hi','gu']){
-   const manifest=JSON.parse(readFileSync('public/voice/'+lang+'-v1.json','utf8'));
-   prepareQueueVoice(lang);assert.equal(activeContext.state,'running');
-   const start=played.length;announceQueueTurn(20,lang,()=>failures++);
-   await new Promise(resolve=>setTimeout(resolve,10));
-   assert.deepEqual(played.slice(start).map(x=>x.slice(1)),['prefix','20','suffix'].map(k=>manifest.clips[k]));
-   announceQueueTurn(null,lang,()=>failures++);await new Promise(resolve=>setTimeout(resolve,10));
-   assert.deepEqual(played.at(-1).slice(1),manifest.clips.empty);
-   assert.equal(paths.filter(x=>x==='/voice/'+lang+'-v1.mp3').length,1);
+  globalThis.window={speechSynthesis:{cancel(){},getVoices(){return voices},speak(u){native.push(u)}},AudioContext:class{constructor(){throw Error('Separate audio must not be used')}}};
+  globalThis.fetch=()=>{throw Error('Separate audio must not be fetched')};
+  for(const lang of ['en','hi','gu']){
+   const patient={id:'token-20',number:20,status:'Serving',ahead:0,nowServing:20,clinic:'QA'};
+   speak(PATIENT_TEXT[lang].voiceStatus(patient),lang,()=>failures++);
+   const patientVoice=native.at(-1).voice;
+   speak(queueAnnouncement(20,lang),lang,()=>failures++);
+   assert.equal(native.at(-1).voice,patientVoice);
+   assert.equal(native.at(-1).lang,lang+'-IN');
+   assert.equal(native.at(-1).text,queueAnnouncement(20,lang));
+   speak(queueAnnouncement(null,lang),lang,()=>failures++);
+   assert.doesNotMatch(native.at(-1).text,/\d/);
   }
-  assert.equal(native.length,0);assert.equal(failures,0);
-  // When both languages are installed, use the identical native voice object
-  // selected by patient booking, not the lower-quality recorded pack.
-  const guVoice={lang:'gu-IN',name:'Gujarati device voice'},hiVoice={lang:'hi-IN',name:'Hindi device voice'};
-  globalThis.window.speechSynthesis.getVoices=()=>[{lang:'en-US'},guVoice,hiVoice];
-  const countBefore=played.length;
-  for(const [lang,voice] of [['gu',guVoice],['hi',hiVoice]]){
-   speak('Patient status',lang,()=>failures++);
-   const patientVoice=native.at(-1).voice;assert.equal(patientVoice,voice);
-   announceQueueTurn(20,lang,()=>failures++);
-   assert.equal(native.at(-1).voice,patientVoice);assert.equal(native.at(-1).text,queueAnnouncement(20,lang));
-  }
-  await new Promise(resolve=>setTimeout(resolve,10));assert.equal(played.length,countBefore);
-  // If the preferred native voice actually errors, continue with the same
-  // language's pack, not English and not a duplicate native utterance.
-  native.at(-1).onerror({error:'synthesis-failed'});
-  await new Promise(resolve=>setTimeout(resolve,10));
-  const hiIndex=JSON.parse(readFileSync('public/voice/hi-v1.json','utf8'));
-  assert.deepEqual(played.slice(countBefore).map(x=>x.slice(1)),['prefix','20','suffix'].map(k=>hiIndex.clips[k]));
+  assert.equal(failures,0);assert.equal(native.length,9);
+  // No second engine or audio pack even if a native language is missing.
+  // Both pages pass the requested locale to the browser's default voice.
   globalThis.window.speechSynthesis.getVoices=()=>[{lang:'en-US'}];
-
-  assert.deepEqual(queueVoiceClips(1234),['prefix','1','thousand','2','hundred','34','suffix']);
-  assert.deepEqual(queueVoiceClips(12345678),['prefix','1','crore','23','lakh','45','thousand','6','hundred','78','suffix']);
-  announceQueueTurn(19,'en',()=>failures++);assert.equal(native.at(-1).text,queueAnnouncement(19,'en'));
-  // A broken audio device with only English native voice must not read Gujarati in English.
-  activeContext.state='suspended';activeContext.resume=()=>Promise.reject(Error('blocked'));
-  const before=native.length;announceQueueTurn(19,'gu',()=>failures++);
-  await new Promise(resolve=>setTimeout(resolve,10));
-  assert.equal(native.length,before);assert.equal(failures,1);
+  speak('ગુજરાતી', 'gu',()=>failures++);
+  const patient=native.at(-1);
+  speak(queueAnnouncement(20,'gu'),'gu',()=>failures++);
+  assert.equal(native.at(-1).lang,patient.lang);assert.equal(native.at(-1).voice,patient.voice);
+  native.at(-1).onerror({error:'not-allowed'});assert.equal(failures,1);
+  assert.equal(native.length,11);
  }finally{for(const [key,value] of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
  const source=readFileSync('components/Workspace.tsx','utf8');
  const action=source.slice(source.indexOf('async function advanceQueue('),source.indexOf('const queued=tokens.filter'));
- assert.ok(action.indexOf('prepareQueueVoice(voiceLang)')<action.indexOf('await post'));
- assert.ok(action.indexOf('await post')<action.indexOf('announceQueueTurn(called.number'));
+ assert.ok(action.indexOf('await post')<action.indexOf('speak(queueAnnouncement(called.number'));
  assert.match(action,/active\?\.id===called.id&&active.called_at===called.calledAt/);
  assert.match(action,/called===null&&!active/);
+ assert.doesNotMatch(source,/announceQueueTurn|prepareQueueVoice/);
  assert.match(source,/advanceQueue\('next',serving\)/);
  assert.match(source,/advanceQueue\('skip',serving\)/);
- assert.match(source,/announceQueueTurn\(serving.number,voiceLang/);
+ assert.match(source,/speak\(queueAnnouncement\(serving.number,voiceLang\),voiceLang/);
 });
 
 
@@ -113,7 +90,7 @@ test('live queue remembers a separate voice language and uses it for automatic a
  assert.match(source,/\[voiceLang,setVoiceLang\]=useLanguage\('clinicflow-voice-lang'\)/);
  assert.match(source,/className="queue-voice-language"[\s\S]*?<select value=\{voiceLang\}[\s\S]*?setVoiceLang\(e.target.value\)/);
  for(const lang of ['en','hi','gu'])assert.ok(source.includes('<option value="'+lang+'">'));
- assert.match(source,/announceQueueTurn\(called.number,context.voiceLang,onUnavailable\)/);
- assert.match(source,/announceQueueTurn\(null,context.voiceLang,onUnavailable\)/);
- assert.match(source,/announceQueueTurn\(serving.number,voiceLang,/);
+ assert.match(source,/speak\(queueAnnouncement\(called.number,context.voiceLang\),context.voiceLang,onUnavailable\)/);
+ assert.match(source,/speak\(queueAnnouncement\(null,context.voiceLang\),context.voiceLang,onUnavailable\)/);
+ assert.match(source,/speak\(queueAnnouncement\(serving.number,voiceLang\),voiceLang,/);
 });

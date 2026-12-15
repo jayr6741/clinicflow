@@ -31,3 +31,6 @@ Object.assign(DASH_TEXT.gu,{'Announce token again':'ટોકન ફરી બ�
 
 Object.assign(DASH_TEXT.hi,{'Voice language':'आवाज़ की भाषा'});
 Object.assign(DASH_TEXT.gu,{'Voice language':'અવાજની ભાષા'});
+
+Object.assign(DASH_TEXT.hi,{'This browser has no matching device voice. Its default voice may be used.':'इस ब्राउज़र में चुनी हुई भाषा की आवाज़ नहीं है। डिफ़ॉल्ट आवाज़ का उपयोग हो सकता है।'});
+Object.assign(DASH_TEXT.gu,{'This browser has no matching device voice. Its default voice may be used.':'આ બ્રાઉઝરમાં પસંદ કરેલી ભાષાનો અવાજ નથી. તેનો ડિફૉલ્ટ અવાજ વપરાઈ શકે છે.'});
