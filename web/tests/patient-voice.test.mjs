@@ -67,5 +67,17 @@ test('clinic queue announces the confirmed token number in the selected language
  assert.match(action,/called===null&&!active/);
  assert.match(source,/advanceQueue\('next',serving\)/);
  assert.match(source,/advanceQueue\('skip',serving\)/);
- assert.match(source,/announceQueueTurn\(serving.number,lang/);
+ assert.match(source,/announceQueueTurn\(serving.number,voiceLang/);
+});
+
+
+test('live queue remembers a separate voice language and uses it for automatic and replay announcements',()=>{
+ const source=readFileSync('components/Workspace.tsx','utf8');
+ assert.match(source,/useLanguage\('clinicflow-dash-lang'\)/);
+ assert.match(source,/\[voiceLang,setVoiceLang\]=useLanguage\('clinicflow-voice-lang'\)/);
+ assert.match(source,/className="queue-voice-language"[\s\S]*?<select value=\{voiceLang\}[\s\S]*?setVoiceLang\(e.target.value\)/);
+ for(const lang of ['en','hi','gu'])assert.ok(source.includes('<option value="'+lang+'">'));
+ assert.match(source,/announceQueueTurn\(called.number,context.voiceLang,onUnavailable\)/);
+ assert.match(source,/announceQueueTurn\(null,context.voiceLang,onUnavailable\)/);
+ assert.match(source,/announceQueueTurn\(serving.number,voiceLang,/);
 });

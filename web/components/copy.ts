@@ -28,3 +28,6 @@ export const paths:Record<string,string>={more:'<circle cx="5" cy="12" r="1.7"/>
 
 Object.assign(DASH_TEXT.hi,{'Announce token again':'टोकन फिर से बोलें','Voice unavailable. Check your browser audio, or tap Announce token again.':'आवाज़ उपलब्ध नहीं है। ब्राउज़र की आवाज़ जांचें या टोकन फिर से बोलें दबाएँ।'});
 Object.assign(DASH_TEXT.gu,{'Announce token again':'ટોકન ફરી બોલાવો','Voice unavailable. Check your browser audio, or tap Announce token again.':'અવાજ ઉપલબ્ધ નથી. બ્રાઉઝરનો અવાજ તપાસો અથવા ટોકન ફરી બોલાવો દબાવો.'});
+
+Object.assign(DASH_TEXT.hi,{'Voice language':'आवाज़ की भाषा'});
+Object.assign(DASH_TEXT.gu,{'Voice language':'અવાજની ભાષા'});
