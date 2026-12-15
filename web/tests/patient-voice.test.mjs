@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PATIENT_TEXT} from '../components/copy.ts';
-import {speak,queueAnnouncement,announceQueueTurn} from '../components/voice.ts';
+import {speak,queueAnnouncement,announceQueueTurn,prepareQueueVoice,queueVoiceClips} from '../components/voice.ts';
 
 test('booking voice uses the freshly generated token and live count in all three languages',()=>{
  const t={id:'qa-token',number:42,status:'Waiting',ahead:3,nowServing:39,clinic:'QA'};
@@ -42,26 +42,42 @@ test('speech chooses requested language and handles blocked playback without bre
 });
 
 
-test('clinic queue announces the confirmed token number in the selected language and supports replay',()=>{
- const saved={window:globalThis.window,SpeechSynthesisUtterance:globalThis.SpeechSynthesisUtterance};
- const played=[];let failures=0;
+test('clinic queue uses real bundled Hindi/Gujarati audio even with only English native voice',async()=>{
+ const saved={window:globalThis.window,SpeechSynthesisUtterance:globalThis.SpeechSynthesisUtterance,fetch:globalThis.fetch};
+ const native=[],played=[],paths=[];let failures=0,activeContext;
+ class AudioMock{
+  constructor(){this.state='suspended';this.currentTime=0;this.destination={};activeContext=this}
+  resume(){this.state='running';return Promise.resolve()}
+  decodeAudioData(data){assert.ok(data.byteLength>100000);return Promise.resolve({duration:100})}
+  createBufferSource(){return {connect(){},disconnect(){},stop(){},start(when,offset,duration){played.push([when,offset,duration])}}}
+ }
  try{
   globalThis.SpeechSynthesisUtterance=class{constructor(message){this.text=message}};
-  globalThis.window={speechSynthesis:{cancel(){},getVoices(){return []},speak(u){played.push(u)}}};
-  for(const lang of ['en','hi','gu']){
-   announceQueueTurn(19,lang,()=>failures++);
-   const u=played.at(-1);
-   assert.equal(u.text,queueAnnouncement(19,lang));
-   assert.match(u.text,/19/);assert.equal(u.lang,lang+'-IN');
-   announceQueueTurn(null,lang,()=>failures++);
-   assert.equal(played.at(-1).text,queueAnnouncement(null,lang));
-   assert.doesNotMatch(played.at(-1).text,/\d/);
+  globalThis.window={AudioContext:AudioMock,speechSynthesis:{cancel(){},getVoices(){return [{lang:'en-US'}]},speak(u){native.push(u)}}};
+  globalThis.fetch=async path=>{paths.push(path);const data=readFileSync('public'+path);return new Response(data)};
+  for(const lang of ['hi','gu']){
+   const manifest=JSON.parse(readFileSync('public/voice/'+lang+'-v1.json','utf8'));
+   prepareQueueVoice(lang);assert.equal(activeContext.state,'running');
+   const start=played.length;announceQueueTurn(20,lang,()=>failures++);
+   await new Promise(resolve=>setTimeout(resolve,10));
+   assert.deepEqual(played.slice(start).map(x=>x.slice(1)),['prefix','20','suffix'].map(k=>manifest.clips[k]));
+   announceQueueTurn(null,lang,()=>failures++);await new Promise(resolve=>setTimeout(resolve,10));
+   assert.deepEqual(played.at(-1).slice(1),manifest.clips.empty);
+   assert.equal(paths.filter(x=>x==='/voice/'+lang+'-v1.mp3').length,1);
   }
-  assert.equal(played.length,6);assert.equal(failures,0);
-  played.at(-1).onerror({error:'not-allowed'});assert.equal(failures,1);
+  assert.equal(native.length,0);assert.equal(failures,0);
+  assert.deepEqual(queueVoiceClips(1234),['prefix','1','thousand','2','hundred','34','suffix']);
+  assert.deepEqual(queueVoiceClips(12345678),['prefix','1','crore','23','lakh','45','thousand','6','hundred','78','suffix']);
+  announceQueueTurn(19,'en',()=>failures++);assert.equal(native.at(-1).text,queueAnnouncement(19,'en'));
+  // A broken audio device with only English native voice must not read Gujarati in English.
+  activeContext.state='suspended';activeContext.resume=()=>Promise.reject(Error('blocked'));
+  const before=native.length;announceQueueTurn(19,'gu',()=>failures++);
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(native.length,before);assert.equal(failures,1);
  }finally{for(const [key,value] of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
  const source=readFileSync('components/Workspace.tsx','utf8');
  const action=source.slice(source.indexOf('async function advanceQueue('),source.indexOf('const queued=tokens.filter'));
+ assert.ok(action.indexOf('prepareQueueVoice(voiceLang)')<action.indexOf('await post'));
  assert.ok(action.indexOf('await post')<action.indexOf('announceQueueTurn(called.number'));
  assert.match(action,/active\?\.id===called.id&&active.called_at===called.calledAt/);
  assert.match(action,/called===null&&!active/);

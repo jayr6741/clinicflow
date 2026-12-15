@@ -15,6 +15,10 @@ test('Vercel fetch handler: rewritten routing, auth cookies, same-origin guards,
   const health=await handler(new Request(origin+'/api/dispatch?__cf_path=api%2Fhealth'));assert.equal(health.status,200);
   assert.equal((await handler(new Request(origin+'/api/health'))).status,200);
   const html=await handler(new Request(origin+'/api/dispatch?__cf_path='));assert.equal(html.status,200);assert.match(await html.text(),/ClinicFlow/);
+  for(const lang of ['hi','gu']){
+   const audio=await handler(new Request(origin+'/voice/'+lang+'-v1.mp3'));assert.equal(audio.status,200);assert.equal(audio.headers.get('content-type'),'audio/mpeg');assert.ok((await audio.arrayBuffer()).byteLength>100000);
+   const cue=await handler(new Request(origin+'/voice/'+lang+'-v1.json'));assert.equal(cue.status,200);const pack=await cue.json();assert.equal(pack.language,lang);assert.ok(pack.clips['20'][1]>0);assert.ok(pack.clips.empty[1]>0);
+  }
   const manifest=await handler(new Request(origin+'/api/dispatch?__cf_path=manifest.webmanifest&clinic=abc'));assert.equal((await manifest.json()).start_url,'/book/abc');
   const denied=await handler(new Request(origin+'/api/dispatch?__cf_path=api%2Fsuper%2Foverview',{headers:{'oai-authenticated-user-id':'fake','oai-authenticated-user-email':owner}}));assert.equal(denied.status,401);
   const login=await handler(new Request(origin+'/api/dispatch?__cf_path=api%2Fauth%2Fadmin-login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({email:owner,password})}));assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];

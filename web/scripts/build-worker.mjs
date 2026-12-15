@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,rmSync,readdirSync,existsSync} from
 import {extname,join,relative} from 'node:path';
 import {createHash} from 'node:crypto';
 const assets={},types={},hashes={},binary={};
-const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.txt':'text/plain','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.map':'application/json','.jpg':'image/jpeg','.webp':'image/webp'};
+const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.txt':'text/plain','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.map':'application/json','.jpg':'image/jpeg','.webp':'image/webp','.mp3':'audio/mpeg'};
 function add(name,path){
  const data=readFileSync(path),ext=extname(name),type=mime[ext]||'application/octet-stream'; types[name]=type;
  if(type.startsWith('text/')||type==='application/json'||type==='image/svg+xml'||type==='application/manifest+json')assets[name]=data.toString('utf8');
