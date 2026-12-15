@@ -1253,4 +1253,17 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 
 module.exports = QRCode;
 
-}};const cache={};function req(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](m,m.exports,req);return m.exports}const Q=req("./index"),level=req("./QRErrorCorrectLevel");globalThis.ClinicQR=function(text){const q=new Q(-1,level.M);q.addData(text);q.make();const n=q.getModuleCount(),s=n+8;let path="";for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))path+="M"+(c+4)+" "+(r+4)+"h1v1h-1z";return '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Scan clinic booking QR code" viewBox="0 0 '+s+' '+s+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="#101c2b" d="'+path+'"/></svg>'};})();
+}};const cache={};function req(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](m,m.exports,req);return m.exports}const Q=req("./index"),level=req("./QRErrorCorrectLevel");function makeQR(text){const q=new Q(-1,level.M);q.addData(text);q.make();return q}globalThis.ClinicQR=function(text){const q=makeQR(text),n=q.getModuleCount(),s=n+8;let path="";for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))path+="M"+(c+4)+" "+(r+4)+"h1v1h-1z";return '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Scan clinic booking QR code" viewBox="0 0 '+s+' '+s+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="#101c2b" d="'+path+'"/></svg>'};
+/* Draw exact QR modules at an integer pixel scale, including the four-module quiet zone. */
+globalThis.ClinicQRJpeg=function(text){
+ const q=makeQR(text),n=q.getModuleCount(),scale=Math.max(1,Math.ceil(1024/(n+8))),size=(n+8)*scale;
+ const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('Could not create QR image');
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);
+ ctx.fillStyle='#101c2b';
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))ctx.fillRect((c+4)*scale,(r+4)*scale,scale,scale);
+ const jpg=canvas.toDataURL('image/jpeg',0.98);
+ if(!jpg.startsWith('data:image/jpeg;'))throw Error('JPEG export unavailable');
+ return jpg;
+};
+})();
