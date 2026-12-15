@@ -202,3 +202,105 @@
 /* Put the replay button beside the actual token; keep refresh full-width on mobile. */
 .patient-token .token-listen{margin-top:14px}
 .patient-actionbar.single-action{grid-template-columns:minmax(0,1fr)}
+
+/* Large-screen workspace: mobile keeps its existing native-style navigation. */
+.desktop-stat-icon,.desktop-subscription-breakdown{display:none}
+.overview-side{min-width:0}
+@media screen and (min-width:901px){
+  .shell{--workspace-gutter:clamp(24px,2.25vw,44px);grid-template-columns:248px minmax(0,1fr);background:#f3f6f9}
+  .shell .workspace-sidebar{padding:30px 16px 22px;background:#142e43;gap:34px;height:100vh;height:100dvh;overflow-y:auto;scrollbar-width:thin}
+  .shell .sidebar-head .brand{padding-left:8px}
+  .shell .brand .logo{width:44px;height:44px;flex-shrink:0}
+  .shell .brand strong{font-size:22px}
+  .shell .brand small{font-size:10px;letter-spacing:.5px;line-height:1.5}
+  .shell .side-label{margin:0 12px 12px;color:#a1b9ca;font-size:11px}
+  .shell .nav{gap:5px}
+  .shell .nav button{position:relative;width:100%;min-height:46px;padding:12px 13px;gap:12px;border-radius:10px;font-weight:600;text-wrap:initial}
+  .shell .nav button .ui-icon{flex-shrink:0}
+  .shell .nav button.active{background:#254c60;color:#fff}
+  .shell .nav button.active::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 4px 4px 0;background:#6dd6bf}
+  .shell .sidefoot{border-color:#385368;background:#19364b;border-radius:12px;padding:15px;font-size:12px}
+  .shell .main{display:flex;flex-direction:column;min-width:0}
+  .shell .top{display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px var(--workspace-gutter);min-height:76px;background:#fff;border-color:#e3e9ee}
+  .shell .workspace-title{flex:1 1 150px;min-width:0}
+  .shell .workspace-title strong{font-size:16px;line-height:1.4}
+  .shell .workspace-title small{font-size:13px;margin-top:3px}
+  .shell .workspace-controls{flex:0 1 auto;width:auto;margin-left:auto;display:flex;justify-content:flex-end;align-items:center;gap:8px;min-width:0}
+  .shell .workspace-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;width:auto;padding:0;border:0}
+  .shell .workspace-controls .btn{min-height:40px}
+  .shell .wrap{width:100%;max-width:1800px;padding:30px var(--workspace-gutter) 24px;margin:0 auto;flex:1;display:flex;flex-direction:column}
+  .shell .heading{margin-bottom:24px;align-items:center}
+  .shell .heading .eyebrow{display:none}
+  .shell .heading h1{font-size:clamp(28px,2.1vw,38px);font-weight:770;letter-spacing:-1.3px;margin:0 0 5px;line-height:1.2}
+  .shell .heading p{font-size:15px;margin:0;line-height:1.6}
+  .shell .card{border:1px solid #dfe7ed;border-radius:15px;padding:23px;box-shadow:0 3px 12px #17334a06}
+  .shell .card h2{font-size:18px;letter-spacing:-.35px;margin:0 0 17px}
+  .shell .grid{gap:20px}
+  .shell .stats{margin-bottom:24px}
+  .shell .stat{min-height:142px;padding:21px 20px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+  .shell .stat small{font-size:13px;font-weight:650;color:#536c7d;line-height:1.35}
+  .shell .stat .num{font-size:clamp(26px,1.8vw,36px);line-height:1.25;font-weight:760;font-variant-numeric:tabular-nums;margin:12px 0 6px;max-width:100%;overflow-wrap:anywhere}
+  .shell .stat .sub{font-size:12px;line-height:1.4}
+  .shell .admin-overview-stats{grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+  .shell .admin-overview-stats>.stat{grid-column:span 2;position:relative;padding-top:19px;justify-content:flex-start}
+  .shell .admin-overview-stats>.stat:nth-last-child(-n+2){grid-column:span 3}
+  .shell .desktop-stat-icon{display:grid;place-items:center;width:33px;height:33px;border-radius:9px;background:#e8f0f8;color:#3c6b9b;margin-bottom:12px}
+  .shell .desktop-stat-icon .ui-icon{width:19px;height:19px}
+  .shell .admin-overview-stats>.stat:nth-child(2) .desktop-stat-icon,.shell .admin-overview-stats>.stat:nth-child(4) .desktop-stat-icon{background:#e4f4ed;color:#11776d}
+  .shell .admin-overview-stats>.stat:nth-child(3) .desktop-stat-icon{background:#fff1d8;color:#946018}
+  .shell .admin-overview-stats>.stat:nth-child(5) .desktop-stat-icon{background:#eee9f9;color:#6e55aa}
+  .shell .admin-overview-grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}
+  .shell .overview-side{display:grid;gap:18px}
+  .shell .desktop-subscription-breakdown{display:block}
+  .shell .subscription-track{display:flex;overflow:hidden;gap:2px;height:12px;border-radius:7px;background:#eaf0f4;margin:22px 0 18px}
+  .shell .subscription-segment{flex-basis:0;min-width:0}
+  .shell .subscription-segment.paid,.shell .subscription-dot.paid{background:#178273}
+  .shell .subscription-segment.trial,.shell .subscription-dot.trial{background:#e6b65c}
+  .shell .subscription-segment.inactive,.shell .subscription-dot.inactive{background:#acbac7}
+  .shell .subscription-legend{display:grid;gap:12px}
+  .shell .subscription-legend-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:10px;font-size:14px;color:#52687a}
+  .shell .subscription-dot{width:9px;height:9px;border-radius:50%}
+  .shell .subscription-legend-row strong{color:#1c3449;font-variant-numeric:tabular-nums;font-size:15px}
+  .shell .overview-payments p{margin-bottom:16px}
+  .shell .overview-clinics>.btn{margin-top:18px}
+  .shell .footer{margin-top:auto;padding-top:26px;font-size:12px;line-height:1.5}
+  .shell .wrap>.card+.card{margin-top:18px}
+  .shell .btn{border-radius:10px}
+  .shell .tablebox{max-width:100%}
+}
+@media screen and (min-width:901px) and (max-width:1200px){
+  .shell{grid-template-columns:216px minmax(0,1fr);--workspace-gutter:22px}
+  .shell .workspace-sidebar{padding-left:12px;padding-right:12px}
+  .shell .brand strong{font-size:20px}
+  .shell .admin-overview-grid{grid-template-columns:minmax(0,1fr)}
+  .shell.clinic-shell .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .shell.clinic-shell .grid.queue-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .shell .card{padding:19px}
+}
+@media screen and (min-width:1440px){
+  .shell .admin-overview-stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+  .shell .admin-overview-stats>.stat,.shell .admin-overview-stats>.stat:nth-last-child(-n+2){grid-column:auto}
+}
+@media screen and (min-width:1081px){
+  .shell .table{border-collapse:separate;border-spacing:0;white-space:normal}
+  .shell .table th{padding:12px 13px;background:#f1f5f8;color:#536b7d;font-size:12px;font-weight:650;letter-spacing:.1px}
+  .shell .table th:first-child{border-radius:8px 0 0 8px}
+  .shell .table th:last-child{border-radius:0 8px 8px 0}
+  .shell .table td{padding:16px 13px;font-size:14px;line-height:1.5;overflow-wrap:anywhere;vertical-align:middle}
+  .shell .table tbody tr:hover{background:#f8fafb}
+  .shell .table tbody tr:last-child td{border-bottom:0}
+  .shell .table td .pill{white-space:normal}
+  .shell .table td .clinic-owner-email{max-width:100%}
+}
+@media screen and (min-width:1081px) and (max-width:1439px){
+  /* Dense clinic access records stay readable without horizontal scrolling. */
+  .workspace-page-clinics .tablebox{overflow:visible}
+  .workspace-page-clinics .table{display:block}
+  .workspace-page-clinics .table thead{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+  .workspace-page-clinics .table tbody{display:grid;gap:12px}
+  .workspace-page-clinics .table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;border:1px solid #dfe7ed;border-radius:12px;background:#fff;padding:9px 16px}
+  .workspace-page-clinics .table td,.workspace-page-clinics .table tr:last-child td{display:flex;justify-content:space-between;align-items:center;gap:12px;min-width:0;padding:10px 0;border-bottom:1px solid #edf1f4;text-align:right}
+  .workspace-page-clinics .table td::before{content:attr(data-label);font-size:12px;font-weight:650;color:#526b80;text-align:left;max-width:42%;flex-shrink:0}
+  .workspace-page-clinics .table td:last-child,.workspace-page-clinics .table tr:last-child td:last-child{grid-column:1/-1;border-bottom:0}
+  .workspace-page-clinics .table td .trial-actions{justify-content:flex-end}
+}
