@@ -312,12 +312,19 @@ test('concurrency: simultaneous calls cannot skip patients; walk-in retries keep
  assert.deepEqual(race.map(r=>r.status).sort(),[409,409]);
  const race2=await Promise.all([1,2].map(()=>call(base+'/queue/next',{method:'POST',user:clinicOwner,body:{expectedServingId:first}})));
  assert.deepEqual(race2.map(r=>r.status).sort(),[200,409]);
+ const callResult=race2.find(r=>r.status===200).json;
+ assert.deepEqual(callResult.calledToken,{id:nextToken.json.id,number:2,calledAt:callResult.tokens.find(t=>t.id===nextToken.json.id).called_at});
+ assert.equal(race2.find(r=>r.status===409).json.calledToken,undefined);
  const queue=(await call(base+'/queue',{user:clinicOwner})).json.tokens;
  assert.equal(queue.find(t=>t.id===first).status,'Completed');
  assert.equal(queue.find(t=>t.id===nextToken.json.id).status,'Serving');
  assert.equal(queue.find(t=>t.id===third.json.id).status,'Waiting');
  const replay=await call(base+'/queue',{method:'POST',user:clinicOwner,body:{requestId,alias:'QA visitor'}});
  assert.equal(replay.json.id,first);assert.equal((await call(base+'/queue',{user:clinicOwner})).json.tokens.length,3);
+ const lastCall=await call(base+'/queue/next',{method:'POST',user:clinicOwner,body:{expectedServingId:nextToken.json.id}});
+ assert.equal(lastCall.status,200);assert.equal(lastCall.json.calledToken.number,3);
+ const emptyCall=await call(base+'/queue/next',{method:'POST',user:clinicOwner,body:{expectedServingId:third.json.id}});
+ assert.equal(emptyCall.status,200);assert.equal(emptyCall.json.calledToken,null);assert.equal(emptyCall.json.tokens.some(t=>t.status==='Serving'),false);
  const malformed=await worker.fetch(new Request(origin+base+'/queue',{method:'POST',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':clinicOwner.id,'oai-authenticated-user-email':clinicOwner.email},body:'null'}),env);
  assert.equal(malformed.status,400);
 });
@@ -340,6 +347,7 @@ test('missed token: default end, recall next, same original number, correct pati
  assert.equal((await post('/queue/skip',{expectedServingId:first.id},outsider)).status,403);
  const race=await Promise.all([post('/queue/skip',{expectedServingId:first.id,expectedCalledAt:initial}),post('/queue/skip',{expectedServingId:first.id,expectedCalledAt:initial})]);
  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+ assert.equal(race.find(r=>r.status===200).json.calledToken.number,second.number);
  assert.equal((await track(first)).status,'Missed');
  assert.equal((await track(second)).status,'Serving');
  const same=await call(bookPath,{method:'POST',body:{visitor:visitors[0]}});

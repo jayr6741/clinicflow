@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PATIENT_TEXT} from '../components/copy.ts';
-import {speak} from '../components/voice.ts';
+import {speak,queueAnnouncement,announceQueueTurn} from '../components/voice.ts';
 
 test('booking voice uses the freshly generated token and live count in all three languages',()=>{
  const t={id:'qa-token',number:42,status:'Waiting',ahead:3,nowServing:39,clinic:'QA'};
@@ -39,4 +39,33 @@ test('speech chooses requested language and handles blocked playback without bre
  }finally{
   for(const [key,value] of Object.entries(originals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}
  }
+});
+
+
+test('clinic queue announces the confirmed token number in the selected language and supports replay',()=>{
+ const saved={window:globalThis.window,SpeechSynthesisUtterance:globalThis.SpeechSynthesisUtterance};
+ const played=[];let failures=0;
+ try{
+  globalThis.SpeechSynthesisUtterance=class{constructor(message){this.text=message}};
+  globalThis.window={speechSynthesis:{cancel(){},getVoices(){return []},speak(u){played.push(u)}}};
+  for(const lang of ['en','hi','gu']){
+   announceQueueTurn(19,lang,()=>failures++);
+   const u=played.at(-1);
+   assert.equal(u.text,queueAnnouncement(19,lang));
+   assert.match(u.text,/19/);assert.equal(u.lang,lang+'-IN');
+   announceQueueTurn(null,lang,()=>failures++);
+   assert.equal(played.at(-1).text,queueAnnouncement(null,lang));
+   assert.doesNotMatch(played.at(-1).text,/\d/);
+  }
+  assert.equal(played.length,6);assert.equal(failures,0);
+  played.at(-1).onerror({error:'not-allowed'});assert.equal(failures,1);
+ }finally{for(const [key,value] of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
+ const source=readFileSync('components/Workspace.tsx','utf8');
+ const action=source.slice(source.indexOf('async function advanceQueue('),source.indexOf('const queued=tokens.filter'));
+ assert.ok(action.indexOf('await post')<action.indexOf('announceQueueTurn(called.number'));
+ assert.match(action,/active\?\.id===called.id&&active.called_at===called.calledAt/);
+ assert.match(action,/called===null&&!active/);
+ assert.match(source,/advanceQueue\('next',serving\)/);
+ assert.match(source,/advanceQueue\('skip',serving\)/);
+ assert.match(source,/announceQueueTurn\(serving.number,lang/);
 });

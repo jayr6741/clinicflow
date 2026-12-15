@@ -209,7 +209,7 @@ if(['queue/next','queue/skip'].includes(action)&&m==='POST'){
   await audit(tx,u,cid,skip?'queue.skip':'queue.next',expected||'none');
   return callWaiting(tx,next,time);
  });
- const tokens=await queue(db,cid);if(serving)await backgroundPush(ctx,notifyTurn(env,serving,cid,url.origin));return json({tokens});
+ const tokens=await queue(db,cid);if(serving)await backgroundPush(ctx,notifyTurn(env,serving,cid,url.origin));return json({tokens,calledToken:serving?{id:serving.id,number:serving.number,calledAt:serving.called_at}:null});
 }
 if((match=action.match(/^queue\/([\w-]+)\/rejoin$/))&&m==='POST'){
  const {u}=await member(req,env,cid),b=await body(req),placement=b.placement??'end',id=match[1];

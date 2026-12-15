@@ -304,3 +304,7 @@
   .workspace-page-clinics .table td:last-child,.workspace-page-clinics .table tr:last-child td:last-child{grid-column:1/-1;border-bottom:0}
   .workspace-page-clinics .table td .trial-actions{justify-content:flex-end}
 }
+
+/* Replay the current token without changing the waiting queue. */
+.tokenhero .announce-token{display:flex;justify-content:center;min-height:44px;width:100%;margin:10px auto 0;background:transparent;color:#fff;border:1px solid #96b8c9;white-space:normal;font-size:14px}
+.tokenhero .announce-token:hover{background:#ffffff15}
