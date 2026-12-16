@@ -1,7 +1,8 @@
 'use client';
 import {watchQueue} from './live';
+import {announcePatient,playVoice,prepareVoice,stopVoice} from './voice';
 import {useEffect,useState,useRef,useCallback} from 'react';
-import {api,post,Button,Icon,useLanguage,speak,ApiError} from './common';
+import {api,post,Button,Icon,useLanguage,ApiError} from './common';
 import {PATIENT_TEXT,PUSH_TEXT} from './copy';
 import type {PublicClinic,PublicToken} from './types';
 import type {Notify} from './common';
@@ -66,13 +67,13 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
     setInfo(data.info);setToken(data.token);setError(false);
    },()=>{if(track.current===tracked)setError(true)});
  },[clinicId,tracked]);
- useEffect(()=>{document.documentElement.lang=lang},[lang]);
+ useEffect(()=>{document.documentElement.lang=lang;return()=>stopVoice()},[lang]);
  async function getReg(){reg.current??=navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>null);const r=await reg.current;if(!r){reg.current=null;throw Error('Service worker could not start')}if(r.active)return r;return Promise.race([navigator.serviceWorker.ready,new Promise<never>((_,reject)=>setTimeout(()=>reject(Error('Notification setup timed out')),12000))])}
  async function enable(interactive=true){if(pushWorking.current||!token||!active(token)||!supported())return;const t=token;pushWorking.current=true;pushAttempt.current=t.id+lang;setPushBusy(true);setPushError('');try{let p=Notification.permission;if(p==='default'&&interactive)p=await Notification.requestPermission();setPermission(p);if(p!=='granted'){if(interactive)notify(p==='denied'?pl.blocked:pl.failed);return}const r=await getReg();let subscription=await r.pushManager.getSubscription();if(!subscription){const v=await api<{publicKey:string}>('/api/public/tokens/'+encodeURIComponent(t.id)+'/push-key');subscription=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(v.publicKey)})}await post('/api/public/tokens/'+encodeURIComponent(t.id)+'/push',{subscription:subscription.toJSON(),language:lang});setEnabled(t.id);try{localStorage.setItem(key+':notify','yes')}catch{}if(interactive)notify(pl.success)}catch(e){if(interactive){setPushError(pl.failed+(e instanceof ApiError?' '+e.message:''));notify(pl.failed)}}finally{pushWorking.current=false;setPushBusy(false)}}
  useEffect(()=>{if(!token||!active(token)||!supported()||permission!=='granted'||pushAttempt.current===token.id+lang)return;try{if(localStorage.getItem(key+':notify')==='yes')void enable(false)}catch{}},[token?.id,token?.status,lang,permission]); // explicit stored opt-in; never prompts on load
  async function disable(){if(pushWorking.current||!token)return;pushWorking.current=true;setPushBusy(true);try{const r=await getReg(),sub=await r.pushManager.getSubscription();if(sub)await api('/api/public/tokens/'+encodeURIComponent(token.id)+'/push',{method:'DELETE',body:JSON.stringify({subscription:sub.toJSON()})});setEnabled(null);try{localStorage.setItem(key+':notify','no')}catch{}notify(pl.disabled)}catch{notify(pl.failed)}finally{pushWorking.current=false;setPushBusy(false)}}
- async function book(){if(bookBusy.current)return;bookBusy.current=true;setBusy(true);try{const t=await post<PublicToken>(base+'/tokens',{visitor:visitor.current});track.current=t.id;setTracked(t.id);setToken(t);setError(false);setInfo(c=>c?{...c,nowServing:t.nowServing}:c);try{localStorage.setItem(key+':token',t.id)}catch{}speak(l.voiceStatus(t),lang,()=>notify(l.voiceRetry));}catch(e){notify(e instanceof Error?e.message:'Unable to book token')}finally{bookBusy.current=false;setBusy(false)}}
- const listen=()=>speak(error?l.offline+'. '+l.contact:token?l.voiceStatus(token):l.voiceIntro,lang,()=>notify(l.voiceUnavailable));
+ async function book(){if(bookBusy.current)return;bookBusy.current=true;prepareVoice(lang);setBusy(true);try{const t=await post<PublicToken>(base+'/tokens',{visitor:visitor.current});track.current=t.id;setTracked(t.id);setToken(t);setError(false);setInfo(c=>c?{...c,nowServing:t.nowServing}:c);try{localStorage.setItem(key+':token',t.id)}catch{}announcePatient(t,lang,()=>notify(l.voiceRetry));}catch(e){notify(e instanceof Error?e.message:'Unable to book token')}finally{bookBusy.current=false;setBusy(false)}}
+ const listen=()=>{const unavailable=()=>notify(l.voiceUnavailable);if(error)playVoice(['offline'],lang,unavailable);else if(token)announcePatient(token,lang,unavailable);else playVoice(['intro'],lang,unavailable)};
  const installText=INSTALL_TEXT[lang];
  const shortcut=installHidden?null:<section className="patient-install" style={{display:'grid',gap:5,margin:'0'}}>
   <button type="button" className="btn ghost" disabled={installBusy} aria-expanded={installHelp} aria-controls="patient-install-help" onClick={()=>void installShortcut()} style={{minHeight:44,width:'100%',margin:0,padding:'7px 9px',whiteSpace:'normal',fontSize:14,lineHeight:1.3,display:'flex',alignItems:'center',justifyContent:'center',gap:7}}>

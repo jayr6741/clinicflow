@@ -1,96 +1,65 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PATIENT_TEXT} from '../components/copy.ts';
-import {speak,queueAnnouncement} from '../components/voice.ts';
+import {queueVoiceClips,numberClips,patientVoiceClips,announcePatient,announceQueueTurn,prepareVoice,stopVoice} from '../components/voice.ts';
 
-test('booking voice uses the freshly generated token and live count in all three languages',()=>{
- const t={id:'qa-token',number:42,status:'Waiting',ahead:3,nowServing:39,clinic:'QA'};
+const token={id:'qa',number:42,status:'Waiting',ahead:3,nowServing:39,clinic:'qa'};
+test('live patient and queue announcements use correct clips, never call waiting patients',()=>{
+ assert.deepEqual(patientVoiceClips(token),['your','42','ahead','3','now','39']);
+ assert.deepEqual(patientVoiceClips({...token,nowServing:null}),['your','42','ahead','3','noCurrent']);
+ assert.deepEqual(patientVoiceClips({...token,status:'Serving'}),['your','42','serving']);
+ for(const [status,key] of [['Missed','missed'],['Completed','completed'],['Cancelled','cancelled'],['Expired','expired']])assert.deepEqual(patientVoiceClips({...token,status}),['your','42',key]);
+ assert.deepEqual(queueVoiceClips(42),['prefix','42','suffix']);assert.deepEqual(queueVoiceClips(null),['empty']);
+ assert.deepEqual(numberClips(12345),['12','thousand','3','hundred','45']);
+ assert.throws(()=>numberClips(-1));
  for(const lang of ['en','hi','gu']){
-  const l=PATIENT_TEXT[lang],message=l.voiceStatus(t);
-  for(const n of [42,3,39])assert.ok(message.includes(String(n)),lang+' should announce '+n);
-  const serving=l.voiceStatus({...t,status:'Serving',nowServing:42,ahead:0});
-  assert.ok(serving.includes('42'));assert.notEqual(serving,message);
- }
- const source=readFileSync('components/Patient.tsx','utf8');
- const start=source.indexOf('async function book()'),end=source.indexOf('const listen=',start);
- const booking=source.slice(start,end);
- assert.match(booking,/await post<PublicToken>/);
- assert.match(booking,/setToken\(t\)/);
- assert.match(booking,/speak\(l\.voiceStatus\(t\),lang/);
- assert.ok(booking.indexOf('await post')<booking.indexOf('speak(l.voiceStatus(t)'));
- assert.equal((booking.match(/speak\(/g)||[]).length,1);
- assert.match(source,/token-listen.*onClick=\{listen\}.*\{l.listen\}/);
- assert.match(source,/token\?l.voiceStatus\(token\)/);
-});
-
-test('speech chooses requested language and handles blocked playback without breaking booking',()=>{
- const originals={window:globalThis.window,SpeechSynthesisUtterance:globalThis.SpeechSynthesisUtterance};
- let utterance,calls=0,failures=0;
- try{
-  globalThis.SpeechSynthesisUtterance=class{constructor(message){this.text=message}};
-  globalThis.window={speechSynthesis:{cancel(){},getVoices(){return [{lang:'gu-IN'},{lang:'hi-IN'}]},speak(u){calls++;utterance=u}}};
-  speak('ટોકન 42','gu',()=>failures++);
-  assert.equal(calls,1);assert.equal(utterance.lang,'gu-IN');assert.equal(utterance.voice.lang,'gu-IN');
-  utterance.onerror({error:'interrupted'});assert.equal(failures,0);
-  utterance.onerror({error:'not-allowed'});assert.equal(failures,1);
-  delete globalThis.window.speechSynthesis;
-  speak('Your token is 42','en',()=>failures++);assert.equal(failures,2);
- }finally{
-  for(const [key,value] of Object.entries(originals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}
+  const manifest=JSON.parse(readFileSync('public/voice/'+lang+'-v2.json','utf8'));
+  assert.equal(manifest.language,lang);assert.equal(Object.keys(manifest.clips).length,120);
+  for(const k of [...patientVoiceClips(token),...queueVoiceClips(42),'intro','offline','help','completed','cancelled','expired','missed','serving','noCurrent','inactive','hundred','thousand','lakh','crore'])assert.ok(manifest.clips[k],lang+' '+k);
+  assert.ok(readFileSync('public/voice/'+lang+'-v2.mp3').length>10000);
  }
 });
-
-
-test('clinic and patient use exactly the same native speech voice and locale for all three languages',()=>{
- const saved={window:globalThis.window,SpeechSynthesisUtterance:globalThis.SpeechSynthesisUtterance,fetch:globalThis.fetch};
- const native=[];let failures=0;
+test('same bundled engine plays all languages without ever consulting browser speech',async()=>{
+ const saved={window:globalThis.window,fetch:globalThis.fetch};
+ const requests=[],started=[];let context,failures=0;
+ class MockAudio{
+  constructor(){context=this;this.state='suspended';this.currentTime=1;this.destination={}}
+  async resume(){this.state='running'}
+  async decodeAudioData(){return {duration:300}}
+  createBufferSource(){return {connect(){},disconnect(){},stop(){},start(...args){started.push(args)}}}
+ }
  try{
-  const voices=[{lang:'en-IN',name:'English device voice'},{lang:'hi-IN',name:'Hindi device voice'},{lang:'gu-IN',name:'Gujarati device voice'}];
-  globalThis.SpeechSynthesisUtterance=class{constructor(message){this.text=message}};
-  globalThis.window={speechSynthesis:{cancel(){},getVoices(){return voices},speak(u){native.push(u)}},AudioContext:class{constructor(){throw Error('Separate audio must not be used')}}};
-  globalThis.fetch=()=>{throw Error('Separate audio must not be fetched')};
+  globalThis.window={AudioContext:MockAudio,get speechSynthesis(){throw Error('Browser voice forbidden')}};
+  globalThis.fetch=async url=>{requests.push(url);return {ok:true,json:async()=>JSON.parse(readFileSync('public'+url,'utf8')),arrayBuffer:async()=>new ArrayBuffer(1)}};
   for(const lang of ['en','hi','gu']){
-   const patient={id:'token-20',number:20,status:'Serving',ahead:0,nowServing:20,clinic:'QA'};
-   speak(PATIENT_TEXT[lang].voiceStatus(patient),lang,()=>failures++);
-   const patientVoice=native.at(-1).voice;
-   speak(queueAnnouncement(20,lang),lang,()=>failures++);
-   assert.equal(native.at(-1).voice,patientVoice);
-   assert.equal(native.at(-1).lang,lang+'-IN');
-   assert.equal(native.at(-1).text,queueAnnouncement(20,lang));
-   speak(queueAnnouncement(null,lang),lang,()=>failures++);
-   assert.doesNotMatch(native.at(-1).text,/\d/);
+   prepareVoice(lang);assert.equal(context.state,'running');let n=started.length;
+   announceQueueTurn(42,lang,()=>failures++);
+   await new Promise(resolve=>setTimeout(resolve,20));
+   assert.equal(started.length-n,3);n=started.length;
+   announcePatient(token,lang,()=>failures++);
+   await new Promise(resolve=>setTimeout(resolve,20));
+   assert.equal(started.length-n,6);
   }
-  assert.equal(failures,0);assert.equal(native.length,9);
-  // No second engine or audio pack even if a native language is missing.
-  // Both pages pass the requested locale to the browser's default voice.
-  globalThis.window.speechSynthesis.getVoices=()=>[{lang:'en-US'}];
-  speak('ગુજરાતી', 'gu',()=>failures++);
-  const patient=native.at(-1);
-  speak(queueAnnouncement(20,'gu'),'gu',()=>failures++);
-  assert.equal(native.at(-1).lang,patient.lang);assert.equal(native.at(-1).voice,patient.voice);
-  native.at(-1).onerror({error:'not-allowed'});assert.equal(failures,1);
-  assert.equal(native.length,11);
- }finally{for(const [key,value] of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value}}
- const source=readFileSync('components/Workspace.tsx','utf8');
- const action=source.slice(source.indexOf('async function advanceQueue('),source.indexOf('const queued=tokens.filter'));
- assert.ok(action.indexOf('await post')<action.indexOf('speak(queueAnnouncement(called.number'));
- assert.match(action,/active\?\.id===called.id&&active.called_at===called.calledAt/);
- assert.match(action,/called===null&&!active/);
- assert.doesNotMatch(source,/announceQueueTurn|prepareQueueVoice/);
- assert.match(source,/advanceQueue\('next',serving\)/);
- assert.match(source,/advanceQueue\('skip',serving\)/);
- assert.match(source,/speak\(queueAnnouncement\(serving.number,voiceLang\),voiceLang/);
+  assert.equal(failures,0);
+  for(const lang of ['en','hi','gu'])for(const ext of ['json','mp3'])assert.equal(requests.filter(x=>x==='/voice/'+lang+'-v2.'+ext).length,1);
+  stopVoice();context.state='closed';globalThis.fetch=async()=>({ok:false});
+  announceQueueTurn(3,'gu',()=>failures++);
+  await new Promise(resolve=>setTimeout(resolve,20));assert.equal(failures,1);
+ }finally{stopVoice();for(const [k,v] of Object.entries(saved)){if(v===undefined)delete globalThis[k];else globalThis[k]=v}}
 });
-
-
-test('live queue remembers a separate voice language and uses it for automatic and replay announcements',()=>{
- const source=readFileSync('components/Workspace.tsx','utf8');
- assert.match(source,/useLanguage\('clinicflow-dash-lang'\)/);
- assert.match(source,/\[voiceLang,setVoiceLang\]=useLanguage\('clinicflow-voice-lang'\)/);
- assert.match(source,/className="queue-voice-language"[\s\S]*?<select value=\{voiceLang\}[\s\S]*?setVoiceLang\(e.target.value\)/);
- for(const lang of ['en','hi','gu'])assert.ok(source.includes('<option value="'+lang+'">'));
- assert.match(source,/speak\(queueAnnouncement\(called.number,context.voiceLang\),context.voiceLang,onUnavailable\)/);
- assert.match(source,/speak\(queueAnnouncement\(null,context.voiceLang\),context.voiceLang,onUnavailable\)/);
- assert.match(source,/speak\(queueAnnouncement\(serving.number,voiceLang\),voiceLang,/);
+test('booking and clinic queue unlock audio before API and announce only confirmed token',()=>{
+ const patient=readFileSync('components/Patient.tsx','utf8');
+ const booking=patient.slice(patient.indexOf('async function book()'),patient.indexOf('const listen='));
+ assert.ok(booking.indexOf('prepareVoice(lang)')<booking.indexOf('await post'));
+ assert.ok(booking.indexOf('await post')<booking.indexOf('announcePatient(t,lang'));
+ assert.match(patient,/token-listen.*onClick=\{listen\}.*\{l.listen\}/);
+ const clinic=readFileSync('components/Workspace.tsx','utf8');
+ const advance=clinic.slice(clinic.indexOf('async function advanceQueue('),clinic.indexOf('const queued=tokens.filter'));
+ assert.ok(advance.indexOf('prepareVoice(voiceLang)')<advance.indexOf('await post'));
+ assert.ok(advance.indexOf('await post')<advance.indexOf('announceQueueTurn(called.number'));
+ assert.match(advance,/active\?\.id===called.id&&active.called_at===called.calledAt/);
+ assert.match(clinic,/announceQueueTurn\(serving.number,voiceLang,/);
+ assert.match(clinic,/\[voiceLang,setVoiceLang\]=useLanguage\('clinicflow-voice-lang'\)/);
+ for(const lang of ['en','hi','gu'])assert.ok(clinic.includes('<option value="'+lang+'">'));
+ for(const file of ['voice.ts','Patient.tsx','Workspace.tsx','common.tsx'])assert.doesNotMatch(readFileSync('components/'+file,'utf8'),/window\.speechSynthesis|new SpeechSynthesisUtterance|matchingNativeVoice/);
 });
