@@ -44,8 +44,74 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
  if(error)return <main className="public-page">{top}<div className="card lock-card"><div className="lock-mark"><Icon name="lock"/></div><h1>{l.offline}</h1><p>{l.contact}</p><Button kind="green full-btn" icon="refresh" onClick={()=>void refresh()}>{l.retry}</Button><Button kind="secondary full-btn" icon="speaker" onClick={listen}>{l.help}</Button></div></main>;
  if(!info)return <main className="public-page">{top}<div className="card" aria-live="polite">Loading…</div></main>;
  const status=token?({Waiting:l.waiting,Serving:l.serving,Completed:l.completed,Missed:l.missed,Cancelled:l.cancelled,Expired:l.expired} as Record<string,string>)[token.status]||token.status:'';
+ // The booked view is separate from the booking form, including restored tokens.
+ if(token)return <main className="public-page patient-ticket-view">
+  {top}
+  <header className="ticket-clinic"><h1>{info.name}</h1><p>{info.doctor} · {info.timing}</p></header>
+  <section className={'ticket-hero '+(token.status==='Serving'?'ticket-serving':token.status==='Missed'?'ticket-missed':'')} aria-label={l.your}>
+   <span className="ticket-label">{l.your}</span>
+   <strong className="ticket-number">#{token.number}</strong>
+   <h2 aria-live="polite">{status}</h2>
+   <p>{token.status==='Serving'?l.report:token.status==='Missed'?l.missedHelp:active(token)?l.autoupdate:''}</p>
+  </section>
+  <section className={'ticket-metrics'+(token.status==='Waiting'?'':' ticket-metrics-single')} aria-live="polite">
+   <div><span><Icon name="queue"/> {l.now}</span><strong>{token.nowServing==null?'—':'#'+token.nowServing}</strong>{token.nowServing==null&&<small>{l.noCurrent}</small>}</div>
+   {token.status==='Waiting'&&<div><span><Icon name="staff"/> {l.ahead}</span><strong>{token.ahead}</strong></div>}
+  </section>
+  <div className="ticket-actions">
+   <Button kind="green full-btn" icon="speaker" onClick={listen}>{l.listen}</Button>
+   <Button kind="secondary full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button>
+  </div>
+  {active(token)&&<section className="ticket-notifications">
+   {permission==='unsupported'?<p>{pl.unsupported}</p>:permission==='denied'?<p>{pl.blocked}</p>:<>
+    <Button kind="secondary full-btn" icon={enabled===token.id?'check':'speaker'} disabled={pushBusy} onClick={()=>enabled===token.id?void disable():void enable()}>{pushBusy?pl.busy:enabled===token.id?pl.off:pl.enable}</Button>
+    <p>{enabled===token.id?pl.on:pl.desc}</p>
+    {pushError&&<p role="alert">{pushError}</p>}
+   </>}
+  </section>}
+  {!active(token)&&bookButton}
+  <p className="ticket-note">{l.note}</p>
+  <style>{ticketCSS}</style>
+ </main>;
  return <main className="public-page">{top}<div className="patient-clinic"><span className="tag">{l.booking}</span><h1>{info.name}</h1><p>{info.doctor} · {info.timing}</p></div><div className="now-card" aria-live="polite"><div><div className="now-label">{l.now}</div><div className="now-number">{info.nowServing==null?'—':'#'+info.nowServing}</div>{info.nowServing==null&&<p className="now-caption">{l.noCurrent}</p>}</div><div className="now-icon"><Icon name="queue"/></div></div>
- {token?<div className={'card patient-token '+(token.status==='Serving'?'your-turn':token.status==='Missed'?'missed-turn':'')}><div className="eyebrow">{l.your}</div><div className="patient-ring">#{token.number}</div><h2 aria-live="polite">{status}</h2>{token.status==='Waiting'&&<div className="patient-metrics"><div><Icon name="staff"/><b>{token.ahead}</b><span>{l.ahead}</span></div></div>}<p className="patient-hint">{token.status==='Serving'?l.report:token.status==='Missed'?l.missedHelp:l.autoupdate}</p><Button kind="secondary full-btn patient-listen token-listen" icon="speaker" onClick={listen}>{l.listen}</Button></div>:<div className="card patient-start"><h2>{l.noToken}</h2><p>{l.noLogin}</p>{bookButton}<div className="patient-steps">{[['plus',l.step1],['history',l.step2],['check',l.step3]].map(([i,label],n)=><div key={i}><div className="step-icon"><Icon name={i}/></div><b>{n+1}. {label}</b></div>)}</div></div>}
- {active(token)&&<div className="notify-card">{permission==='unsupported'?<p>{pl.unsupported}</p>:permission==='denied'?<p>{pl.blocked}</p>:<><div className="notify-copy"><div className="notify-symbol"><Icon name="speaker"/></div><div><b>{enabled===token?.id?pl.on:pl.enable}</b><p>{pl.desc}</p></div></div>{pushError&&<p role="alert">{pushError}</p>}<Button kind={(enabled===token?.id?'secondary':'green')+' full-btn'} icon={enabled===token?.id?'check':'speaker'} disabled={pushBusy} onClick={()=>enabled===token?.id?void disable():void enable()}>{pushBusy?pl.busy:enabled===token?.id?pl.off:pl.enable}</Button></>}</div>}
- {token&&!active(token)&&bookButton}<div className={'patient-actionbar'+(token?' single-action':'')} aria-label={l.booking}>{!token&&<Button kind="secondary full-btn patient-listen" icon="speaker" onClick={listen}>{l.help}</Button>}<Button kind="ghost full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button></div><div className="footer">{l.note}</div></main>
+ <div className="card patient-start"><h2>{l.noToken}</h2><p>{l.noLogin}</p>{bookButton}<div className="patient-steps">{[['plus',l.step1],['history',l.step2],['check',l.step3]].map(([i,label],n)=><div key={i}><div className="step-icon"><Icon name={i}/></div><b>{n+1}. {label}</b></div>)}</div></div>
+ <div className="patient-actionbar" aria-label={l.booking}><Button kind="secondary full-btn patient-listen" icon="speaker" onClick={listen}>{l.help}</Button><Button kind="ghost full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button></div><div className="footer">{l.note}</div></main>
 }
+
+
+// Scoped to the token status screen so the booking form and staff UI are unchanged.
+const ticketCSS = `
+.public-page.patient-ticket-view{box-sizing:border-box;max-width:500px;width:100%;min-height:100dvh;margin:0 auto;padding:10px 14px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:9px}
+.patient-ticket-view .patient-top{position:static;flex-wrap:nowrap;gap:8px;padding:0;margin:0;align-items:center}
+.patient-ticket-view .patient-top .public-brand{font-size:18px;gap:6px}
+.patient-ticket-view .patient-brand-mark{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:#d9eee8;color:#11776d;font-size:20px}
+.patient-ticket-view .patient-top .lang-select{width:auto;flex:0 1 auto;gap:2px;padding:2px;border-radius:11px;min-width:0}
+.patient-ticket-view .lang-select button{min-height:44px;flex:initial;font-size:12px;padding:5px 7px;white-space:nowrap}
+.patient-ticket-view .ticket-clinic{padding:0 2px;overflow-wrap:anywhere}
+.patient-ticket-view .ticket-clinic h1{font-size:clamp(19px,5.8vw,26px);line-height:1.2;letter-spacing:-.5px;margin:0;color:#193b4d}
+.patient-ticket-view .ticket-clinic p{font-size:13px;line-height:1.4;margin:3px 0 0;color:#52697a}
+.patient-ticket-view .ticket-hero{background:linear-gradient(145deg,#143b50,#116a67);color:#fff;border-radius:22px;padding:15px 12px;text-align:center;display:grid;justify-items:center;gap:3px}
+.patient-ticket-view .ticket-label{font-size:13px;font-weight:750;letter-spacing:1px;text-transform:uppercase;color:#d3eee9}
+.patient-ticket-view .ticket-number{font-size:clamp(58px,15vw,78px);font-variant-numeric:tabular-nums;line-height:1.05;letter-spacing:-2px;color:white;max-width:100%;overflow-wrap:anywhere}
+.patient-ticket-view .ticket-hero h2{font-size:20px;line-height:1.25;color:white;margin:2px 0 0}
+.patient-ticket-view .ticket-hero p{font-size:13px;line-height:1.35;color:#d3eee9;margin:0;overflow-wrap:anywhere}
+.patient-ticket-view .ticket-hero p:empty{display:none}
+.patient-ticket-view .ticket-serving{background:linear-gradient(145deg,#09634d,#11846e)}
+.patient-ticket-view .ticket-missed{background:linear-gradient(145deg,#755018,#986624)}
+.patient-ticket-view .ticket-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.patient-ticket-view .ticket-metrics-single{grid-template-columns:minmax(0,1fr)}
+.patient-ticket-view .ticket-metrics>div{background:#fff;border:1px solid #dce7eb;border-radius:15px;padding:10px 8px;text-align:center;display:grid;gap:4px;justify-items:center;min-width:0}
+.patient-ticket-view .ticket-metrics span{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;line-height:1.3;color:#52697a;font-weight:650;flex-wrap:wrap}
+.patient-ticket-view .ticket-metrics .ui-icon{width:18px;height:18px;color:#11776d;flex-shrink:0}
+.patient-ticket-view .ticket-metrics strong{font-size:30px;line-height:1;color:#193b4d;font-variant-numeric:tabular-nums}
+.patient-ticket-view .ticket-metrics small{font-size:12px;color:#52697a}
+.patient-ticket-view .ticket-actions{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px}
+.patient-ticket-view .full-btn{margin:0;min-height:48px;white-space:normal;line-height:1.3;padding:8px 9px;border-radius:13px;font-size:14px}
+.patient-ticket-view .ticket-notifications{background:#eaf4f4;border:1px solid #d8e9e9;border-radius:15px;padding:8px;display:grid;gap:5px}
+.patient-ticket-view .ticket-notifications .btn{min-height:44px}
+.patient-ticket-view .ticket-notifications p,.patient-ticket-view .ticket-note{font-size:12px;line-height:1.4;text-align:center;color:#52697a;margin:0;overflow-wrap:anywhere}
+.patient-ticket-view .ticket-notifications p[role=alert]{color:#9c2525}
+.patient-ticket-view .ticket-note{padding:0 4px}
+@media(max-width:360px){.patient-ticket-view .patient-top{flex-wrap:wrap}.patient-ticket-view .patient-top .lang-select{width:100%;flex:1 1 100%}.patient-ticket-view .lang-select button{flex:1}.public-page.patient-ticket-view{padding-inline:10px}.patient-ticket-view .ticket-hero{padding:12px 8px}}
+@media(min-width:700px){.public-page.patient-ticket-view{padding:26px 18px;gap:13px}.patient-ticket-view .ticket-hero{padding:22px 16px}}
+`;
