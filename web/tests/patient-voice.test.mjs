@@ -13,10 +13,10 @@ test('live patient and queue announcements use correct clips, never call waiting
  assert.deepEqual(numberClips(12345),['12','thousand','3','hundred','45']);
  assert.throws(()=>numberClips(-1));
  for(const lang of ['en','hi','gu']){
-  const manifest=JSON.parse(readFileSync('public/voice/'+lang+'-v2.json','utf8'));
-  assert.equal(manifest.language,lang);assert.equal(Object.keys(manifest.clips).length,120);
+  const manifest=JSON.parse(readFileSync('public/voice/'+lang+'-v3.json','utf8'));
+  assert.equal(manifest.language,lang);assert.equal(manifest.voice,'female-f3');assert.equal(Object.keys(manifest.clips).length,120);
   for(const k of [...patientVoiceClips(token),...queueVoiceClips(42),'intro','offline','help','completed','cancelled','expired','missed','serving','noCurrent','inactive','hundred','thousand','lakh','crore'])assert.ok(manifest.clips[k],lang+' '+k);
-  assert.ok(readFileSync('public/voice/'+lang+'-v2.mp3').length>10000);
+  assert.ok(readFileSync('public/voice/'+lang+'-v3.mp3').length>10000);
  }
 });
 test('same bundled engine plays all languages without ever consulting browser speech',async()=>{
@@ -41,7 +41,7 @@ test('same bundled engine plays all languages without ever consulting browser sp
    assert.equal(started.length-n,6);
   }
   assert.equal(failures,0);
-  for(const lang of ['en','hi','gu'])for(const ext of ['json','mp3'])assert.equal(requests.filter(x=>x==='/voice/'+lang+'-v2.'+ext).length,1);
+  for(const lang of ['en','hi','gu'])for(const ext of ['json','mp3'])assert.equal(requests.filter(x=>x==='/voice/'+lang+'-v3.'+ext).length,1);
   stopVoice();context.state='closed';globalThis.fetch=async()=>({ok:false});
   announceQueueTurn(3,'gu',()=>failures++);
   await new Promise(resolve=>setTimeout(resolve,20));assert.equal(failures,1);

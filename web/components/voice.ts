@@ -30,10 +30,10 @@ export function patientVoiceClips(token:PublicToken):string[]{
 }
 function loadPack(lang:Lang,ctx:AudioContext):Promise<VoicePack>{
  const existing=packs.get(lang);if(existing)return existing;
- const request=Promise.all([fetch('/voice/'+lang+'-v2.json'),fetch('/voice/'+lang+'-v2.mp3')]).then(async([index,audio])=>{
+ const request=Promise.all([fetch('/voice/'+lang+'-v3.json'),fetch('/voice/'+lang+'-v3.mp3')]).then(async([index,audio])=>{
   if(!index.ok||!audio.ok)throw Error('Voice pack unavailable');
   const manifest=await index.json();
-  if(manifest.language!==lang||!manifest.clips)throw Error('Invalid voice pack');
+  if(manifest.language!==lang||manifest.voice!=='female-f3'||!manifest.clips)throw Error('Invalid voice pack');
   const buffer=await ctx.decodeAudioData(await audio.arrayBuffer());
   return {buffer,clips:manifest.clips};
  }).catch(error=>{packs.delete(lang);throw error});

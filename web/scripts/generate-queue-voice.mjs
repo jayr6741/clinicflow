@@ -65,7 +65,7 @@ Object.assign(phrases,{
 for(let n=0;n<100;n++)phrases[String(n)]=String(n);
 const chunks=[],cues={};let rate=0,offset=0;
 for(const [key,phrase] of Object.entries(phrases)){
- const m=await ESpeak({arguments:['-v',lang,'-s','145','-w','clip.wav',phrase],printErr:(s)=>{throw Error(s)}});
+ const m=await ESpeak({arguments:['-v',lang+'+f3','-s','145','-w','clip.wav',phrase],printErr:(s)=>{throw Error(s)}});
  const wav=Buffer.from(m.FS.readFile('clip.wav'));let fmt,data;
  for(let i=12;i+8<=wav.length;){const tag=wav.toString('ascii',i,i+4),size=wav.readUInt32LE(i+4);if(tag==='fmt ')fmt=wav.subarray(i+8,i+8+size);if(tag==='data')data=wav.subarray(i+8,i+8+size);i+=8+size+(size%2)}
  if(!fmt||!data||fmt.readUInt16LE(0)!==1||fmt.readUInt16LE(2)!==1||fmt.readUInt16LE(14)!==16||data.length<100)throw Error('Unexpected PCM wave for '+key);
@@ -86,7 +86,7 @@ const temp=mkdtempSync(join(tmpdir(),'clinicflow-voice-'));
 try{
  const input=join(temp,'sprite.pcm');writeFileSync(input,Buffer.concat(chunks));
  mkdirSync('public/voice',{recursive:true});
- execFileSync('ffmpeg',['-y','-loglevel','error','-f','s16le','-ar',String(rate),'-ac','1','-i',input,'-codec:a','libmp3lame','-b:a','24k','public/voice/'+lang+'-v2.mp3']);
- writeFileSync('public/voice/'+lang+'-v2.json',JSON.stringify({language:lang,clips:cues})+'\n');
+ execFileSync('ffmpeg',['-y','-loglevel','error','-f','s16le','-ar',String(rate),'-ac','1','-i',input,'-codec:a','libmp3lame','-b:a','24k','public/voice/'+lang+'-v3.mp3']);
+ writeFileSync('public/voice/'+lang+'-v3.json',JSON.stringify({language:lang,voice:'female-f3',clips:cues})+'\n');
  console.log(lang,Object.keys(cues).length,'clips',Math.round(offset/(2*rate))+'s');
 }finally{rmSync(temp,{recursive:true,force:true})}
