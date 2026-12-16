@@ -7,10 +7,42 @@ import type {PublicClinic,PublicToken} from './types';
 import type {Notify} from './common';
 const active=(t:PublicToken|null)=>!!t&&['Waiting','Serving','Missed'].includes(t.status);
 const supported=()=>typeof window!=='undefined'&&window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+type InstallPrompt=Event&{prompt:()=>Promise<unknown>;userChoice:Promise<{outcome:'accepted'|'dismissed'}>};
+const INSTALL_TEXT={
+ en:{add:'Add to Home Screen',busy:'Opening install…',ios:'Open this booking page in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, and tap Add.',other:'Open this booking page in Chrome. Tap the browser menu (⋮), then Add to Home screen or Install app, and confirm.'},
+ hi:{add:'होम स्क्रीन पर जोड़ें',busy:'इंस्टॉल खुल रहा है…',ios:'इस बुकिंग पेज को Safari में खोलें। Share, फिर Add to Home Screen दबाएँ। अगर दिखे तो Open as Web App चालू करें और Add दबाएँ।',other:'इस बुकिंग पेज को Chrome में खोलें। मेनू (⋮) में Add to Home screen या Install app दबाएँ और पुष्टि करें।'},
+ gu:{add:'હોમ સ્ક્રીન પર ઉમેરો',busy:'ઇન્સ્ટોલ ખૂલી રહ્યું છે…',ios:'આ બુકિંગ પેજ Safari માં ખોલો. Share પછી Add to Home Screen દબાવો. જો દેખાય તો Open as Web App ચાલુ કરો અને Add દબાવો.',other:'આ બુકિંગ પેજ Chrome માં ખોલો. મેનૂ (⋮) માં Add to Home screen અથવા Install app દબાવો અને પુષ્ટિ કરો.'}
+} as const;
 const bytes=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),x=>x.charCodeAt(0));
 export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify}){
  const [lang,changeLang]=useLanguage('clinicflow-patient-lang'),[info,setInfo]=useState<PublicClinic|null>(null),[token,setToken]=useState<PublicToken|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),[pushBusy,setPushBusy]=useState(false),[enabled,setEnabled]=useState<string|null>(null),[permission,setPermission]=useState<NotificationPermission|'unsupported'>('unsupported'),[pushError,setPushError]=useState('');
  const [tracked,setTracked]=useState<string|null|undefined>(undefined);
+ const installPrompt=useRef<InstallPrompt|null>(null),installWorking=useRef(false);
+ const [installHidden,setInstallHidden]=useState(true),[installHelp,setInstallHelp]=useState(false),[installBusy,setInstallBusy]=useState(false),[appleDevice,setAppleDevice]=useState(false);
+ useEffect(()=>{
+  const standalone=window.matchMedia('(display-mode: standalone)');
+  const isStandalone=()=>standalone.matches||(navigator as Navigator&{standalone?:boolean}).standalone===true;
+  let installed=false;
+  const displayChanged=()=>setInstallHidden(installed||isStandalone());
+  setAppleDevice(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+  displayChanged();
+  const capture=(event:Event)=>{event.preventDefault();installPrompt.current=event as InstallPrompt;setInstallHelp(false);};
+  const onInstalled=()=>{installed=true;installPrompt.current=null;setInstallHidden(true);setInstallHelp(false)};
+  window.addEventListener('beforeinstallprompt',capture);
+  window.addEventListener('appinstalled',onInstalled);
+  standalone.addEventListener('change',displayChanged);
+  return()=>{window.removeEventListener('beforeinstallprompt',capture);window.removeEventListener('appinstalled',onInstalled);standalone.removeEventListener('change',displayChanged);installPrompt.current=null};
+ },[]);
+ async function installShortcut(){
+  if(installWorking.current)return;
+  const prompt=installPrompt.current;
+  if(!prompt){setInstallHelp(value=>!value);return}
+  installPrompt.current=null;
+  installWorking.current=true;setInstallBusy(true);setInstallHelp(false);
+  try{await prompt.prompt();const result=await prompt.userChoice;if(result.outcome==='accepted')setInstallHidden(true)}
+  catch{setInstallHelp(true)}
+  finally{installWorking.current=false;setInstallBusy(false)}
+ }
  const visitor=useRef(''),track=useRef<string|null>(null),polling=useRef(false),bookBusy=useRef(false),pushWorking=useRef(false),pushAttempt=useRef(''),reg=useRef<Promise<ServiceWorkerRegistration|null>|null>(null);
  const l=PATIENT_TEXT[lang],pl=PUSH_TEXT[lang],key='clinicflow:'+clinicId,base='/api/public/clinics/'+encodeURIComponent(clinicId);
  const refresh=useCallback(async()=>{if(polling.current)return;polling.current=true;try{const c=await api<PublicClinic>(base);setInfo(c);setError(false);if(track.current){try{const t=await api<PublicToken>('/api/public/tokens/'+encodeURIComponent(track.current));setToken(t)}catch(e){if(e instanceof ApiError&&e.status===404){track.current=null;setToken(null)}else throw e}}}catch{setError(true);setInfo(null);setToken(null)}finally{polling.current=false}},[base]);
@@ -18,7 +50,9 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
  setTracked(track.current);
  const manifest=document.createElement('link');manifest.rel='manifest';manifest.href='/manifest.webmanifest?clinic='+encodeURIComponent(clinicId);document.head.append(manifest);
  const apple=document.createElement('link');apple.rel='apple-touch-icon';apple.href='/icon-192.png';document.head.append(apple);
- if(supported()){setPermission(Notification.permission);reg.current=navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>null)}else setPermission('unsupported');
+ // Installability does not depend on push permission or push API availability.
+ if(window.isSecureContext&&'serviceWorker' in navigator)reg.current=navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>null);
+ if(supported())setPermission(Notification.permission);else setPermission('unsupported');
  const visible=()=>{if(!document.hidden&&supported())setPermission(Notification.permission)};
  document.addEventListener('visibilitychange',visible);
  return()=>{document.removeEventListener('visibilitychange',visible);manifest.remove();apple.remove()};
@@ -39,6 +73,13 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
  async function disable(){if(pushWorking.current||!token)return;pushWorking.current=true;setPushBusy(true);try{const r=await getReg(),sub=await r.pushManager.getSubscription();if(sub)await api('/api/public/tokens/'+encodeURIComponent(token.id)+'/push',{method:'DELETE',body:JSON.stringify({subscription:sub.toJSON()})});setEnabled(null);try{localStorage.setItem(key+':notify','no')}catch{}notify(pl.disabled)}catch{notify(pl.failed)}finally{pushWorking.current=false;setPushBusy(false)}}
  async function book(){if(bookBusy.current)return;bookBusy.current=true;setBusy(true);try{const t=await post<PublicToken>(base+'/tokens',{visitor:visitor.current});track.current=t.id;setTracked(t.id);setToken(t);setError(false);setInfo(c=>c?{...c,nowServing:t.nowServing}:c);try{localStorage.setItem(key+':token',t.id)}catch{}speak(l.voiceStatus(t),lang,()=>notify(l.voiceRetry));}catch(e){notify(e instanceof Error?e.message:'Unable to book token')}finally{bookBusy.current=false;setBusy(false)}}
  const listen=()=>speak(error?l.offline+'. '+l.contact:token?l.voiceStatus(token):l.voiceIntro,lang,()=>notify(l.voiceUnavailable));
+ const installText=INSTALL_TEXT[lang];
+ const shortcut=installHidden?null:<section className="patient-install" style={{display:'grid',gap:5,margin:'0'}}>
+  <button type="button" className="btn ghost" disabled={installBusy} aria-expanded={installHelp} aria-controls="patient-install-help" onClick={()=>void installShortcut()} style={{minHeight:44,width:'100%',margin:0,padding:'7px 9px',whiteSpace:'normal',fontSize:14,lineHeight:1.3,display:'flex',alignItems:'center',justifyContent:'center',gap:7}}>
+   <Icon name="download"/>{installBusy?installText.busy:installText.add}
+  </button>
+  <p id="patient-install-help" hidden={!installHelp} role="status" style={{margin:0,padding:'8px 10px',background:'#eaf4f4',borderRadius:10,color:'#35566d',fontSize:13,lineHeight:1.5,overflowWrap:'anywhere'}}>{appleDevice?installText.ios:installText.other}</p>
+ </section>;
  const bookButton=<Button id="patient-book" kind="green full-btn patient-primary" disabled={busy} icon="plus" onClick={()=>void book()}>{token?l.again:l.get}</Button>;
  const top=<div className="patient-top"><div className="public-brand"><span className="patient-brand-mark" aria-hidden="true">✚</span><span>ClinicFlow</span></div><div className="lang-select" role="group" aria-label={l.lang}>{([['en','English'],['hi','हिन्दी'],['gu','ગુજરાતી']] as const).map(([k,label])=><button type="button" key={k} aria-pressed={lang===k} className={lang===k?'selected':''} onClick={()=>changeLang(k)}>{label}</button>)}</div></div>;
  if(error)return <main className="public-page">{top}<div className="card lock-card"><div className="lock-mark"><Icon name="lock"/></div><h1>{l.offline}</h1><p>{l.contact}</p><Button kind="green full-btn" icon="refresh" onClick={()=>void refresh()}>{l.retry}</Button><Button kind="secondary full-btn" icon="speaker" onClick={listen}>{l.help}</Button></div></main>;
@@ -70,11 +111,13 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
    </>}
   </section>}
   {!active(token)&&bookButton}
+  {shortcut}
   <p className="ticket-note">{l.note}</p>
   <style>{ticketCSS}</style>
  </main>;
  return <main className="public-page">{top}<div className="patient-clinic"><span className="tag">{l.booking}</span><h1>{info.name}</h1><p>{info.doctor} · {info.timing}</p></div><div className="now-card" aria-live="polite"><div><div className="now-label">{l.now}</div><div className="now-number">{info.nowServing==null?'—':'#'+info.nowServing}</div>{info.nowServing==null&&<p className="now-caption">{l.noCurrent}</p>}</div><div className="now-icon"><Icon name="queue"/></div></div>
  <div className="card patient-start"><h2>{l.noToken}</h2><p>{l.noLogin}</p>{bookButton}<div className="patient-steps">{[['plus',l.step1],['history',l.step2],['check',l.step3]].map(([i,label],n)=><div key={i}><div className="step-icon"><Icon name={i}/></div><b>{n+1}. {label}</b></div>)}</div></div>
+ {shortcut}
  <div className="patient-actionbar" aria-label={l.booking}><Button kind="secondary full-btn patient-listen" icon="speaker" onClick={listen}>{l.help}</Button><Button kind="ghost full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button></div><div className="footer">{l.note}</div></main>
 }
 
