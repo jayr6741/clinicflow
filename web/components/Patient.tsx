@@ -9,6 +9,11 @@ import type {Notify} from './common';
 const active=(t:PublicToken|null)=>!!t&&['Waiting','Serving','Missed'].includes(t.status);
 const supported=()=>typeof window!=='undefined'&&window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 type InstallPrompt=Event&{prompt:()=>Promise<unknown>;userChoice:Promise<{outcome:'accepted'|'dismissed'}>};
+const SETUP_TEXT={
+ en:{title:'Your token is ready!',desc:'Add ClinicFlow to your home screen and get an alert when it’s your turn.',notifications:'Allow browser notifications',continue:'Continue to my token',installed:'App is already installed',install:'Install app · Add to Home Screen'},
+ hi:{title:'आपका टोकन तैयार है!',desc:'ClinicFlow को होम स्क्रीन पर जोड़ें और अपनी बारी आने की सूचना पाएँ।',notifications:'ब्राउज़र सूचना की अनुमति दें',continue:'मेरे टोकन पर जाएँ',installed:'ऐप पहले से इंस्टॉल है',install:'ऐप इंस्टॉल करें · होम स्क्रीन पर जोड़ें'},
+ gu:{title:'તમારો ટોકન તૈયાર છે!',desc:'ClinicFlow ને હોમ સ્ક્રીન પર ઉમેરો અને તમારો વારો આવે ત્યારે સૂચના મેળવો.',notifications:'બ્રાઉઝર સૂચનાની પરવાનગી આપો',continue:'મારા ટોકન પર જાઓ',installed:'એપ પહેલેથી ઇન્સ્ટોલ છે',install:'એપ ઇન્સ્ટોલ કરો · હોમ સ્ક્રીન પર ઉમેરો'}
+} as const;
 const INSTALL_TEXT={
  en:{add:'Add to Home Screen',busy:'Opening install…',ios:'Open this booking page in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, and tap Add.',other:'Open this booking page in Chrome. Tap the browser menu (⋮), then Add to Home screen or Install app, and confirm.'},
  hi:{add:'होम स्क्रीन पर जोड़ें',busy:'इंस्टॉल खुल रहा है…',ios:'इस बुकिंग पेज को Safari में खोलें। Share, फिर Add to Home Screen दबाएँ। अगर दिखे तो Open as Web App चालू करें और Add दबाएँ।',other:'इस बुकिंग पेज को Chrome में खोलें। मेनू (⋮) में Add to Home screen या Install app दबाएँ और पुष्टि करें।'},
@@ -18,6 +23,9 @@ const bytes=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/
 export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify}){
  const [lang,changeLang]=useLanguage('clinicflow-patient-lang'),[info,setInfo]=useState<PublicClinic|null>(null),[token,setToken]=useState<PublicToken|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),[pushBusy,setPushBusy]=useState(false),[enabled,setEnabled]=useState<string|null>(null),[permission,setPermission]=useState<NotificationPermission|'unsupported'>('unsupported'),[pushError,setPushError]=useState('');
  const [tracked,setTracked]=useState<string|null|undefined>(undefined);
+ const [setupOpen,setSetupOpen]=useState(false),setupDialog=useRef<HTMLDialogElement>(null);
+ const showSetup=setupOpen&&active(token)&&!error&&!!info;
+ useEffect(()=>{const d=setupDialog.current;if(showSetup&&d&&!d.open)d.showModal();else if(!showSetup&&d?.open)d.close()},[showSetup]);
  const installPrompt=useRef<InstallPrompt|null>(null),installWorking=useRef(false);
  const [installHidden,setInstallHidden]=useState(true),[installHelp,setInstallHelp]=useState(false),[installBusy,setInstallBusy]=useState(false),[appleDevice,setAppleDevice]=useState(false);
  useEffect(()=>{
@@ -72,15 +80,22 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
  async function enable(interactive=true){if(pushWorking.current||!token||!active(token)||!supported())return;const t=token;pushWorking.current=true;pushAttempt.current=t.id+lang;setPushBusy(true);setPushError('');try{let p=Notification.permission;if(p==='default'&&interactive)p=await Notification.requestPermission();setPermission(p);if(p!=='granted'){if(interactive)notify(p==='denied'?pl.blocked:pl.failed);return}const r=await getReg();let subscription=await r.pushManager.getSubscription();if(!subscription){const v=await api<{publicKey:string}>('/api/public/tokens/'+encodeURIComponent(t.id)+'/push-key');subscription=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(v.publicKey)})}await post('/api/public/tokens/'+encodeURIComponent(t.id)+'/push',{subscription:subscription.toJSON(),language:lang});setEnabled(t.id);try{localStorage.setItem(key+':notify','yes')}catch{}if(interactive)notify(pl.success)}catch(e){if(interactive){setPushError(pl.failed+(e instanceof ApiError?' '+e.message:''));notify(pl.failed)}}finally{pushWorking.current=false;setPushBusy(false)}}
  useEffect(()=>{if(!token||!active(token)||!supported()||permission!=='granted'||pushAttempt.current===token.id+lang)return;try{if(localStorage.getItem(key+':notify')==='yes')void enable(false)}catch{}},[token?.id,token?.status,lang,permission]); // explicit stored opt-in; never prompts on load
  async function disable(){if(pushWorking.current||!token)return;pushWorking.current=true;setPushBusy(true);try{const r=await getReg(),sub=await r.pushManager.getSubscription();if(sub)await api('/api/public/tokens/'+encodeURIComponent(token.id)+'/push',{method:'DELETE',body:JSON.stringify({subscription:sub.toJSON()})});setEnabled(null);try{localStorage.setItem(key+':notify','no')}catch{}notify(pl.disabled)}catch{notify(pl.failed)}finally{pushWorking.current=false;setPushBusy(false)}}
- async function book(){if(bookBusy.current)return;bookBusy.current=true;prepareVoice(lang);setBusy(true);try{const t=await post<PublicToken>(base+'/tokens',{visitor:visitor.current});track.current=t.id;setTracked(t.id);setToken(t);setError(false);setInfo(c=>c?{...c,nowServing:t.nowServing}:c);try{localStorage.setItem(key+':token',t.id)}catch{}announcePatient(t,lang,()=>notify(l.voiceRetry));}catch(e){notify(e instanceof Error?e.message:'Unable to book token')}finally{bookBusy.current=false;setBusy(false)}}
+ async function book(){if(bookBusy.current)return;bookBusy.current=true;prepareVoice(lang);setBusy(true);try{const t=await post<PublicToken>(base+'/tokens',{visitor:visitor.current});track.current=t.id;setTracked(t.id);setToken(t);setError(false);setSetupOpen(active(t));setInfo(c=>c?{...c,nowServing:t.nowServing}:c);try{localStorage.setItem(key+':token',t.id)}catch{}announcePatient(t,lang,()=>notify(l.voiceRetry));}catch(e){notify(e instanceof Error?e.message:'Unable to book token')}finally{bookBusy.current=false;setBusy(false)}}
  const listen=()=>{const unavailable=()=>notify(l.voiceUnavailable);if(error)playVoice(['offline'],lang,unavailable);else if(token)announcePatient(token,lang,unavailable);else playVoice(['intro'],lang,unavailable)};
- const installText=INSTALL_TEXT[lang];
- const shortcut=installHidden?null:<section className="patient-install" style={{display:'grid',gap:5,margin:'0'}}>
-  <button type="button" className="btn ghost" disabled={installBusy} aria-expanded={installHelp} aria-controls="patient-install-help" onClick={()=>void installShortcut()} style={{minHeight:44,width:'100%',margin:0,padding:'7px 9px',whiteSpace:'normal',fontSize:14,lineHeight:1.3,display:'flex',alignItems:'center',justifyContent:'center',gap:7}}>
-   <Icon name="download"/>{installBusy?installText.busy:installText.add}
+ const installText=INSTALL_TEXT[lang],setupText=SETUP_TEXT[lang];
+ const shortcut=(location:'page'|'sheet')=>installHidden?(location==='sheet'?<p className="setup-installed"><Icon name="check"/> {setupText.installed}</p>:null):<section className="patient-install" style={{display:'grid',gap:5,margin:'0'}}>
+  <button type="button" className={location==='sheet'?"btn green":"btn ghost"} disabled={installBusy} aria-expanded={installHelp} aria-controls={"patient-install-help-"+location} onClick={()=>void installShortcut()} style={{minHeight:44,width:'100%',margin:0,padding:'7px 9px',whiteSpace:'normal',fontSize:14,lineHeight:1.3,display:'flex',alignItems:'center',justifyContent:'center',gap:7}}>
+   <Icon name="download"/>{installBusy?installText.busy:location==='sheet'?setupText.install:installText.add}
   </button>
-  <p id="patient-install-help" hidden={!installHelp} role="status" style={{margin:0,padding:'8px 10px',background:'#eaf4f4',borderRadius:10,color:'#35566d',fontSize:13,lineHeight:1.5,overflowWrap:'anywhere'}}>{appleDevice?installText.ios:installText.other}</p>
+  <p id={"patient-install-help-"+location} hidden={!installHelp} role="status" style={{margin:0,padding:'8px 10px',background:'#eaf4f4',borderRadius:10,color:'#35566d',fontSize:13,lineHeight:1.5,overflowWrap:'anywhere'}}>{appleDevice?installText.ios:installText.other}</p>
  </section>;
+ const notifications=(location:'page'|'sheet')=>token&&active(token)?<section className="ticket-notifications">
+  {permission==='unsupported'?<p>{pl.unsupported}</p>:permission==='denied'?<p>{pl.blocked}</p>:<>
+   <Button kind={(location==='sheet'?'green':'secondary')+' full-btn'} icon={enabled===token.id&&permission==='granted'?'check':'speaker'} disabled={pushBusy||(location==='sheet'&&enabled===token.id&&permission==='granted')} onClick={()=>enabled===token.id&&permission==='granted'?void disable():void enable()}>{pushBusy?pl.busy:enabled===token.id&&permission==='granted'?(location==='sheet'?pl.on:pl.off):setupText.notifications}</Button>
+   <p>{enabled===token.id&&permission==='granted'?pl.on:pl.desc}</p>
+   {pushError&&<p role="alert">{pushError}</p>}
+  </>}
+ </section>:null;
  const bookButton=<Button id="patient-book" kind="green full-btn patient-primary" disabled={busy} icon="plus" onClick={()=>void book()}>{token?l.again:l.get}</Button>;
  const top=<div className="patient-top"><div className="public-brand"><span className="patient-brand-mark" aria-hidden="true">✚</span><span>ClinicFlow</span></div><div className="lang-select" role="group" aria-label={l.lang}>{([['en','English'],['hi','हिन्दी'],['gu','ગુજરાતી']] as const).map(([k,label])=><button type="button" key={k} aria-pressed={lang===k} className={lang===k?'selected':''} onClick={()=>changeLang(k)}>{label}</button>)}</div></div>;
  if(error)return <main className="public-page">{top}<div className="card lock-card"><div className="lock-mark"><Icon name="lock"/></div><h1>{l.offline}</h1><p>{l.contact}</p><Button kind="green full-btn" icon="refresh" onClick={()=>void refresh()}>{l.retry}</Button><Button kind="secondary full-btn" icon="speaker" onClick={listen}>{l.help}</Button></div></main>;
@@ -104,21 +119,27 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
    <Button kind="green full-btn token-listen" icon="speaker" onClick={listen}>{l.listen}</Button>
    <Button kind="secondary full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button>
   </div>
-  {active(token)&&<section className="ticket-notifications">
-   {permission==='unsupported'?<p>{pl.unsupported}</p>:permission==='denied'?<p>{pl.blocked}</p>:<>
-    <Button kind="secondary full-btn" icon={enabled===token.id?'check':'speaker'} disabled={pushBusy} onClick={()=>enabled===token.id?void disable():void enable()}>{pushBusy?pl.busy:enabled===token.id?pl.off:pl.enable}</Button>
-    <p>{enabled===token.id?pl.on:pl.desc}</p>
-    {pushError&&<p role="alert">{pushError}</p>}
-   </>}
-  </section>}
+  {notifications('page')}
   {!active(token)&&bookButton}
-  {shortcut}
+  {shortcut('page')}
   <p className="ticket-note">{l.note}</p>
+  <dialog ref={setupDialog} className="patient-setup-dialog" aria-labelledby="patient-setup-title" onClose={()=>setSetupOpen(false)} onCancel={()=>setSetupOpen(false)}>
+   <div className="setup-handle" aria-hidden="true"/>
+   <div className="setup-check"><Icon name="check"/></div>
+   <h2 id="patient-setup-title">{setupText.title}</h2>
+   <p className="setup-number">#{token.number}</p>
+   <p className="setup-description">{setupText.desc}</p>
+   <div className="setup-options">
+    {shortcut('sheet')}
+    {notifications('sheet')}
+   </div>
+   <Button kind="secondary full-btn" onClick={()=>setSetupOpen(false)}>{setupText.continue}</Button>
+  </dialog>
   <style>{ticketCSS}</style>
  </main>;
  return <main className="public-page">{top}<div className="patient-clinic"><span className="tag">{l.booking}</span><h1>{info.name}</h1><p>{info.doctor} · {info.timing}</p></div><div className="now-card" aria-live="polite"><div><div className="now-label">{l.now}</div><div className="now-number">{info.nowServing==null?'—':'#'+info.nowServing}</div>{info.nowServing==null&&<p className="now-caption">{l.noCurrent}</p>}</div><div className="now-icon"><Icon name="queue"/></div></div>
  <div className="card patient-start"><h2>{l.noToken}</h2><p>{l.noLogin}</p>{bookButton}<div className="patient-steps">{[['plus',l.step1],['history',l.step2],['check',l.step3]].map(([i,label],n)=><div key={i}><div className="step-icon"><Icon name={i}/></div><b>{n+1}. {label}</b></div>)}</div></div>
- {shortcut}
+ {shortcut('page')}
  <div className="patient-actionbar" aria-label={l.booking}><Button kind="secondary full-btn patient-listen" icon="speaker" onClick={listen}>{l.help}</Button><Button kind="ghost full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button></div><div className="footer">{l.note}</div></main>
 }
 
@@ -156,6 +177,18 @@ const ticketCSS = `
 .patient-ticket-view .ticket-notifications p,.patient-ticket-view .ticket-note{font-size:12px;line-height:1.4;text-align:center;color:#52697a;margin:0;overflow-wrap:anywhere}
 .patient-ticket-view .ticket-notifications p[role=alert]{color:#9c2525}
 .patient-ticket-view .ticket-note{padding:0 4px}
+.patient-ticket-view .patient-setup-dialog{box-sizing:border-box;border:1px solid #dce7eb;background:#fff;color:#193b4d;max-width:440px;width:calc(100% - 28px);max-height:calc(100dvh - 28px);overflow-y:auto;border-radius:24px;padding:20px;margin:auto;text-align:center;box-shadow:0 18px 50px #10283140}
+.patient-ticket-view .patient-setup-dialog::backdrop{background:#10283185}
+.patient-ticket-view .setup-handle{display:none}
+.patient-ticket-view .setup-check{display:grid;place-items:center;width:43px;height:43px;background:#d9eee8;color:#11776d;border-radius:50%;margin:0 auto 6px}
+.patient-ticket-view .setup-check .ui-icon{width:24px;height:24px}
+.patient-ticket-view .patient-setup-dialog h2{font-size:21px;margin:0;line-height:1.25}
+.patient-ticket-view .setup-number{margin:3px 0;font-size:36px;font-weight:800;color:#11776d;line-height:1.1}
+.patient-ticket-view .setup-description{font-size:14px;line-height:1.4;color:#52697a;margin:7px 0 12px}
+.patient-ticket-view .setup-options{display:grid;gap:9px;margin-bottom:12px}
+.patient-ticket-view .setup-options .patient-install>.btn{min-height:50px!important}
+.patient-ticket-view .setup-installed{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;color:#11776d;margin:5px}
+@media(max-width:600px){.patient-ticket-view .patient-setup-dialog{width:100%;max-width:none;max-height:calc(100dvh - 16px);position:fixed;top:auto;left:0;right:0;bottom:0;margin:0 auto;border-radius:24px 24px 0 0;padding:12px 16px max(14px,env(safe-area-inset-bottom))}.patient-ticket-view .setup-handle{display:block;width:36px;height:4px;border-radius:10px;background:#cfdce0;margin:0 auto 9px}}
 @media(max-width:360px){.patient-ticket-view .patient-top{flex-wrap:wrap}.patient-ticket-view .patient-top .lang-select{width:100%;flex:1 1 100%}.patient-ticket-view .lang-select button{flex:1}.public-page.patient-ticket-view{padding-inline:10px}.patient-ticket-view .ticket-hero{padding:12px 8px}}
 @media(min-width:700px){.public-page.patient-ticket-view{padding:26px 18px;gap:13px}.patient-ticket-view .ticket-hero{padding:22px 16px}}
 `;
