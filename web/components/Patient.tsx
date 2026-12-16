@@ -59,7 +59,7 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
    {token.status==='Waiting'&&<div><span><Icon name="staff"/> {l.ahead}</span><strong>{token.ahead}</strong></div>}
   </section>
   <div className="ticket-actions">
-   <Button kind="green full-btn" icon="speaker" onClick={listen}>{l.listen}</Button>
+   <Button kind="green full-btn token-listen" icon="speaker" onClick={listen}>{l.listen}</Button>
    <Button kind="secondary full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button>
   </div>
   {active(token)&&<section className="ticket-notifications">
