@@ -1,4 +1,4 @@
-"""Generate standard Android/iOS Flutter runner files and add ClinicFlow source."""
+"""Generate standard Android/iOS Flutter runner files and add TokenCare source."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,7 +28,7 @@ xml = manifest.read_text(encoding='utf-8')
 if 'android.permission.INTERNET' not in xml:
     pos = xml.index('>') + 1
     xml = xml[:pos] + '\n    <uses-permission android:name="android.permission.INTERNET" />' + xml[pos:]
-xml = xml.replace('android:label="clinicflow_mobile"', 'android:label="ClinicFlow"')
+xml = xml.replace('android:label="clinicflow_mobile"', 'android:label="TokenCare"')
 # Protect encrypted Android token storage from cloud backups.
 xml = xml.replace('<application', '<application android:allowBackup="false" android:fullBackupContent="false"', 1)
 manifest.write_text(xml, encoding='utf-8')

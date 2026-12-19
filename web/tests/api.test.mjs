@@ -94,7 +94,7 @@ try{
  assert.equal((await call('/api/public/tokens/'+patient.id)).status,423);
  assert.equal((await call('/api/clinic/'+cid,{user:clinicOwner})).json.subscription.status,'Expired');
  const cross=await worker.fetch(new Request(origin+'/api/clinics',{method:'POST',headers:{'content-type':'application/json','origin':'https://evil.example','oai-authenticated-user-id':owner.id,'oai-authenticated-user-email':owner.email},body:'{}'}),env);assert.equal(cross.status,403);
- const html=await worker.fetch(new Request(origin+'/book/'+cid),env);assert.equal(html.status,200);assert.ok((await html.text()).includes('ClinicFlow'));
+ const html=await worker.fetch(new Request(origin+'/book/'+cid),env);assert.equal(html.status,200);assert.ok((await html.text()).includes('TokenCare'));
 }finally{globalThis.fetch=orig}
 });
 

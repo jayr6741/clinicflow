@@ -37,7 +37,7 @@ Uri validateMobileBaseUrl(String input) {
       uri.hasQuery ||
       uri.hasFragment ||
       !['', '/'].contains(uri.path)) {
-    throw ArgumentError('ClinicFlow requires an HTTPS server origin.');
+    throw ArgumentError('TokenCare requires an HTTPS server origin.');
   }
   return uri;
 }

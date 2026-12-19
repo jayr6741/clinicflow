@@ -1,9 +1,9 @@
-# ClinicFlow Native Staff App
+# TokenCare Native Staff App
 
 One original Flutter (Dart) application for Android and iOS. Doctor/Clinic and Receptionist both sign in with their existing email/password; role comes from the existing SaaS server, not a role selector.
 
 ## iOS hardening (1.2.0)
-- The native runner generator sets iOS deployment target to at least 15.0 (keeps a higher Flutter-generated minimum), the ClinicFlow display name, opaque custom app icons and a per-app Keychain entitlement in all Runner configurations.
+- The native runner generator sets iOS deployment target to at least 15.0 (keeps a higher Flutter-generated minimum), the TokenCare display name, opaque custom app icons and a per-app Keychain entitlement in all Runner configurations.
 - Secure storage uses a device-local Keychain accessibility setting on iOS and verifies the persisted session before completing login. TLS validation remains enabled and no ATS exception is introduced.
 - The iOS app is a free staff companion for existing clinic accounts: sign-in and existing-account invitation acceptance stay available; new-account registration and subscription purchase/renewal links are hidden on iOS. Create staff accounts and manage subscriptions separately on the existing website. Android behavior is unchanged.
 - Small iPhone/landscape SafeArea, scrollable dialogs and password keyboard action improvements. Layout tests are included; actual Flutter and device tests must run on the target SDK.
@@ -35,7 +35,7 @@ On Windows, use `py bootstrap.py` if needed. The script generates standard nativ
 For iOS, the bootstrap script creates the app-specific Keychain entitlement and wires the Runner build configurations. On a Mac, verify **Runner → Signing & Capabilities** and select your own Apple signing team/provisioning profile. Choose an available unique app bundle identifier; the generated package identifier is a placeholder. Do not embed signing certificates or secrets in source code. If a future Flutter template changes its structure, bootstrap stops rather than guessing Xcode configuration. Verify its changes in Xcode.
 
 ## Server configuration and data
-The MongoDB release requires the NEW deployed ClinicFlow HTTPS URL. Edit `mobile/.env` before running bootstrap:
+The MongoDB release requires the NEW deployed TokenCare HTTPS URL. Edit `mobile/.env` before running bootstrap:
 ```dotenv
 CLINICFLOW_BASE_URL=https://your-clinicflow-domain.example
 ```

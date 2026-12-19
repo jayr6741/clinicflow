@@ -14,7 +14,7 @@ test('Vercel fetch handler: rewritten routing, auth cookies, same-origin guards,
   const handler=createHandler(()=>({origin,workerEnv}),()=>repo);
   const health=await handler(new Request(origin+'/api/dispatch?__cf_path=api%2Fhealth'));assert.equal(health.status,200);
   assert.equal((await handler(new Request(origin+'/api/health'))).status,200);
-  const html=await handler(new Request(origin+'/api/dispatch?__cf_path='));assert.equal(html.status,200);assert.match(await html.text(),/ClinicFlow/);
+  const html=await handler(new Request(origin+'/api/dispatch?__cf_path='));assert.equal(html.status,200);assert.match(await html.text(),/TokenCare/);
   const manifest=await handler(new Request(origin+'/api/dispatch?__cf_path=manifest.webmanifest&clinic=abc'));assert.equal((await manifest.json()).start_url,'/book/abc');
   const denied=await handler(new Request(origin+'/api/dispatch?__cf_path=api%2Fsuper%2Foverview',{headers:{'oai-authenticated-user-id':'fake','oai-authenticated-user-email':owner}}));assert.equal(denied.status,401);
   const login=await handler(new Request(origin+'/api/dispatch?__cf_path=api%2Fauth%2Fadmin-login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({email:owner,password})}));assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];

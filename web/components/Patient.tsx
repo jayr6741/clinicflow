@@ -10,9 +10,9 @@ const active=(t:PublicToken|null)=>!!t&&['Waiting','Serving','Missed'].includes(
 const supported=()=>typeof window!=='undefined'&&window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 type InstallPrompt=Event&{prompt:()=>Promise<unknown>;userChoice:Promise<{outcome:'accepted'|'dismissed'}>};
 const SETUP_TEXT={
- en:{title:'Your token is ready!',desc:'Add ClinicFlow to your home screen and get an alert when it’s your turn.',notifications:'Allow browser notifications',continue:'Continue to my token',installed:'App is already installed',install:'Install app · Add to Home Screen'},
- hi:{title:'आपका टोकन तैयार है!',desc:'ClinicFlow को होम स्क्रीन पर जोड़ें और अपनी बारी आने की सूचना पाएँ।',notifications:'ब्राउज़र सूचना की अनुमति दें',continue:'मेरे टोकन पर जाएँ',installed:'ऐप पहले से इंस्टॉल है',install:'ऐप इंस्टॉल करें · होम स्क्रीन पर जोड़ें'},
- gu:{title:'તમારો ટોકન તૈયાર છે!',desc:'ClinicFlow ને હોમ સ્ક્રીન પર ઉમેરો અને તમારો વારો આવે ત્યારે સૂચના મેળવો.',notifications:'બ્રાઉઝર સૂચનાની પરવાનગી આપો',continue:'મારા ટોકન પર જાઓ',installed:'એપ પહેલેથી ઇન્સ્ટોલ છે',install:'એપ ઇન્સ્ટોલ કરો · હોમ સ્ક્રીન પર ઉમેરો'}
+ en:{title:'Your token is ready!',desc:'Add TokenCare to your home screen and get an alert when it’s your turn.',notifications:'Allow browser notifications',continue:'Continue to my token',installed:'App is already installed',install:'Install app · Add to Home Screen'},
+ hi:{title:'आपका टोकन तैयार है!',desc:'TokenCare को होम स्क्रीन पर जोड़ें और अपनी बारी आने की सूचना पाएँ।',notifications:'ब्राउज़र सूचना की अनुमति दें',continue:'मेरे टोकन पर जाएँ',installed:'ऐप पहले से इंस्टॉल है',install:'ऐप इंस्टॉल करें · होम स्क्रीन पर जोड़ें'},
+ gu:{title:'તમારો ટોકન તૈયાર છે!',desc:'TokenCare ને હોમ સ્ક્રીન પર ઉમેરો અને તમારો વારો આવે ત્યારે સૂચના મેળવો.',notifications:'બ્રાઉઝર સૂચનાની પરવાનગી આપો',continue:'મારા ટોકન પર જાઓ',installed:'એપ પહેલેથી ઇન્સ્ટોલ છે',install:'એપ ઇન્સ્ટોલ કરો · હોમ સ્ક્રીન પર ઉમેરો'}
 } as const;
 const INSTALL_TEXT={
  en:{add:'Add to Home Screen',busy:'Opening install…',ios:'Open this booking page in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, and tap Add.',other:'Open this booking page in Chrome. Tap the browser menu (⋮), then Add to Home screen or Install app, and confirm.'},
@@ -97,7 +97,7 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
   </>}
  </section>:null;
  const bookButton=<Button id="patient-book" kind="green full-btn patient-primary" disabled={busy} icon="plus" onClick={()=>void book()}>{token?l.again:l.get}</Button>;
- const top=<div className="patient-top"><div className="public-brand"><span className="patient-brand-mark" aria-hidden="true">✚</span><span>ClinicFlow</span></div><div className="lang-select" role="group" aria-label={l.lang}>{([['en','English'],['hi','हिन्दी'],['gu','ગુજરાતી']] as const).map(([k,label])=><button type="button" key={k} aria-pressed={lang===k} className={lang===k?'selected':''} onClick={()=>changeLang(k)}>{label}</button>)}</div></div>;
+ const top=<div className="patient-top"><div className="public-brand"><span className="patient-brand-mark" aria-hidden="true">✚</span><span>TokenCare</span></div><div className="lang-select" role="group" aria-label={l.lang}>{([['en','English'],['hi','हिन्दी'],['gu','ગુજરાતી']] as const).map(([k,label])=><button type="button" key={k} aria-pressed={lang===k} className={lang===k?'selected':''} onClick={()=>changeLang(k)}>{label}</button>)}</div></div>;
  if(error)return <main className="public-page">{top}<div className="card lock-card"><div className="lock-mark"><Icon name="lock"/></div><h1>{l.offline}</h1><p>{l.contact}</p><Button kind="green full-btn" icon="refresh" onClick={()=>void refresh()}>{l.retry}</Button><Button kind="secondary full-btn" icon="speaker" onClick={listen}>{l.help}</Button></div></main>;
  const reconnectText={en:'Connection interrupted. Reconnecting… Token status may be out of date.',hi:'कनेक्शन टूट गया। फिर से जुड़ रहे हैं… टोकन की स्थिति पुरानी हो सकती है।',gu:'કનેક્શન તૂટી ગયું છે. ફરી જોડાઈ રહ્યા છીએ… ટોકનની સ્થિતિ જૂની હોઈ શકે છે.'}[lang];
  const reconnectNotice=connectionLost?<p role="status" className="card" style={{padding:12,color:'#855900'}}>{reconnectText}</p>:null;

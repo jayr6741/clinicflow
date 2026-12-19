@@ -32,7 +32,7 @@ Future<void> main() async {
       home: Scaffold(
         body: SafeArea(child: Center(child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text('ClinicFlow server is not configured. Please contact your clinic administrator.'),
+          child: Text('TokenCare server is not configured. Please contact your clinic administrator.'),
         ))),
       ),
     ));
@@ -44,7 +44,7 @@ class ClinicFlowApp extends StatelessWidget {
   final ClinicApi api;
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'ClinicFlow',
+    title: 'TokenCare',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       useMaterial3: true,
@@ -159,7 +159,7 @@ class Logo extends StatelessWidget {
       color: teal, borderRadius: BorderRadius.circular(14)),
       child: const Icon(Icons.medical_services_outlined, size: 25, color: Colors.white)),
     const SizedBox(width: 10),
-    const Text('ClinicFlow', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: ink)),
+    const Text('TokenCare', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: ink)),
   ]);
 }
 
@@ -178,7 +178,7 @@ class LoginHeader extends StatelessWidget {
           decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(14)),
           child: const Icon(Icons.medical_services_outlined, color: Colors.white, size: 26)),
         const SizedBox(width: 12),
-        const Flexible(child: Text('ClinicFlow', style: TextStyle(color: Colors.white,
+        const Flexible(child: Text('TokenCare', style: TextStyle(color: Colors.white,
           fontSize: 25, letterSpacing: -.6, fontWeight: FontWeight.w800))),
       ]),
       const SizedBox(height: 30),

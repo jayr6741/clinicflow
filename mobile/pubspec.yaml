@@ -1,5 +1,5 @@
 name: clinicflow_mobile
-description: ClinicFlow staff app for Clinic / Doctor and Receptionist.
+description: TokenCare staff app for Clinic / Doctor and Receptionist.
 publish_to: none
 version: 2.1.0+7
 environment:

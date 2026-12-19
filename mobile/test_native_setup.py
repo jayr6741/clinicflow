@@ -23,7 +23,7 @@ class NativeSetupTest(unittest.TestCase):
             self.assertEqual(pbx.read_text().count('IPHONEOS_DEPLOYMENT_TARGET = 15.0;'), 3)
             self.assertIn('IPHONEOS_DEPLOYMENT_TARGET = 16.0;', pbx.read_text())
             self.assertEqual(plistlib.loads((r/'Runner.entitlements').read_bytes()), {'keychain-access-groups': []})
-            self.assertEqual(plistlib.loads((r/'Info.plist').read_bytes())['CFBundleDisplayName'], 'ClinicFlow')
+            self.assertEqual(plistlib.loads((r/'Info.plist').read_bytes())['CFBundleDisplayName'], 'TokenCare')
             self.assertIn("platform :ios, '15.0'", (root/'ios/Podfile').read_text())
             configure_ios(root, generate_icons=False)
             self.assertEqual(pbx.read_text().count('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'), 3)

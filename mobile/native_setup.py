@@ -44,8 +44,8 @@ def configure_ios(project: Path, generate_icons=True):
     info = runner / "Info.plist"
     with info.open("rb") as f:
         plist = plistlib.load(f)
-    plist["CFBundleDisplayName"] = "ClinicFlow"
-    plist["CFBundleName"] = "ClinicFlow"
+    plist["CFBundleDisplayName"] = "TokenCare"
+    plist["CFBundleName"] = "TokenCare"
     # Use ATS defaults, never add insecure HTTP or TLS exceptions.
     with info.open("wb") as f:
         plistlib.dump(plist, f, sort_keys=False)
@@ -108,7 +108,7 @@ def configure_ios(project: Path, generate_icons=True):
                 continue
             size = round(float(image["size"].split("x")[0]) * float(image.get("scale", "1x").rstrip("x")))
             if not image.get("filename"):
-                image["filename"] = f"ClinicFlow-{size}-{len(generated)}.png"
+                image["filename"] = f"TokenCare-{size}-{len(generated)}.png"
             filename = image["filename"]
             if size not in generated:
                 icon_png(icons / filename, size)
@@ -117,7 +117,7 @@ def configure_ios(project: Path, generate_icons=True):
                 (icons / filename).write_bytes(generated[size])
         # Standard template declares a 1024px App Store icon. If absent, provide it.
         if 1024 not in generated:
-            filename = "ClinicFlow-AppStore.png"
+            filename = "TokenCare-AppStore.png"
             icon_png(icons / filename, 1024)
             images["images"].append({"filename": filename, "idiom": "ios-marketing", "scale": "1x", "size": "1024x1024"})
         (icons / "Contents.json").write_text(json.dumps(images, indent=2) + "\n")

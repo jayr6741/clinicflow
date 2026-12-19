@@ -1,4 +1,6 @@
-# ClinicFlow MongoDB 2.1.0 — 14 December 2026
+# TokenCare — Clinic Queue Management (MongoDB)
+
+Formerly ClinicFlow. Existing deployment URLs, QR codes, account cookies, storage keys, environment variable names and mobile application IDs are preserved for backwards compatibility.
 
 Next.js + TypeScript web interface, Node.js 24 API, MongoDB + Mongoose database and Flutter Android/iOS staff app. Razorpay payment functionality is preserved (merchant credentials are not included). All runtime records live in MongoDB; there is no SQLite runtime, D1 binding, or mixed database.
 
