@@ -93,15 +93,21 @@ async function makeToken(env,ctx,origin,cid,visitor,alias,idempotent=false,user=
  const result=await db.clinicTransaction(cid,async tx=>{
  const day=isoDay(),id=uuid(),time=now();
  if(user)await membership(tx,cid,user);else if(!await entitled(tx,cid,time))throw fail(423,'Booking unavailable');
- const existing=await tx.findOne('tokens',{clinic_id:cid,day,visitor_key:visitor,...(idempotent?{}:{active:true})},{number:-1});
+ // Read only active queue rows and any matching retry key in one indexed
+ // clinic/day query. The clinic transaction still serializes all writers.
+ const rows=await tx.find('tokens',{clinic_id:cid,day,$or:[{visitor_key:visitor,...(idempotent?{}:{active:true})},{status:{$in:['Waiting','Serving']}}]},{number:-1});
+ const existing=rows.find(t=>t.visitor_key===visitor&&(idempotent||t.active===true));
  if(existing)return {...existing,created:false};
  const last=await tx.findOne('tokens',{clinic_id:cid,day},{number:-1});
- const waiting=await waitingRows(tx,cid,day);
+ const waiting=orderWaiting(rows);
  const number=(last?.number||0)+1,queue_order=endPosition(waiting,number-1);
- const current=await tx.findOne('tokens',{clinic_id:cid,day,status:'Serving'});
- const token=await tx.insert('tokens',{id,clinic_id:cid,day,number,queue_order,visitor_key:visitor,alias,status:'Waiting',active:true,created_at:time});
+ const current=rows.find(t=>t.status==='Serving');
+ // A brand-new first token cannot have any notification subscriptions yet.
+ // Save it directly as Serving instead of inserting then updating two collections.
+ const immediate=!current&&!waiting.length;
+ const token=await tx.insert('tokens',{id,clinic_id:cid,day,number,queue_order,visitor_key:visitor,alias,status:immediate?'Serving':'Waiting',active:true,created_at:time,...(immediate?{called_at:time}:{})});
  if(user)await audit(tx,user,cid,'token.create',String(token.number));
- const called=current?null:await callWaiting(tx,waiting[0]??token,time);
+ const called=immediate?token:current?null:await callWaiting(tx,waiting[0],time);
  return {...token,created:true,called};
  });
  if(result.called&&result.called.id!==result.id)await backgroundPush(ctx,notifyTurn(env,result.called,cid,origin));
@@ -202,7 +208,14 @@ if(action==='billing'&&m==='GET'){const {sub}=await member(req,env,cid,['clinic'
 if(action==='payments/order'&&m==='POST'){const {u,clinic}=await member(req,env,cid,['clinic'],false);if(clinic.status!=='Active')throw fail(403,'Clinic suspended');await limited(db,'order:'+u.id,8,60000);const b=await body(req);if(!termIds.includes(b.planId)|| (b.period!==undefined&&b.period!==terms[b.planId]+' months'))throw fail(400,'Invalid billing period');const cfg=await config(env);if(!cfg)throw fail(503,'Razorpay is not configured. Contact platform support.');await seedPlans(db);const plan=await db.findOne('plans',{id:typeof b.planId==='string'?b.planId:'',enabled:1});if(!plan)throw fail(400,'Invalid plan');const amount=plan.price*100;const local=uuid();const order=await rz(cfg,'POST','orders',{amount,currency:'INR',receipt:'cf_'+local.replaceAll('-','').slice(0,30)});if(order.amount!==amount||order.currency!=='INR'||!order.id)throw fail(502,'Invalid provider response');await db.insert('orders',{id:local,provider_order:order.id,clinic_id:cid,plan_id:plan.id,plan_name:plan.name,period:terms[plan.id]+' months',mode:cfg.mode,amount,created_at:now()});return json({key:cfg.keyId,orderId:order.id,amount,currency:'INR',mode:cfg.mode})}
 if(action==='payments/verify'&&m==='POST'){await member(req,env,cid,['clinic'],false);const b=await body(req),cfg=await config(env);if(!cfg)throw fail(503,'Payments not configured');const order=await db.findOne('orders',{provider_order:typeof b.razorpay_order_id==='string'?b.razorpay_order_id:'',clinic_id:cid,mode:cfg.mode});if(!order||!await sigValid(cfg.keySecret,order.provider_order+'|'+b.razorpay_payment_id,b.razorpay_signature))throw fail(400,'Invalid payment verification');const payment=await rz(cfg,'GET','payments/'+encodeURIComponent(b.razorpay_payment_id));const paid=await settle(db,order,payment);return json({status:paid.status,mode:paid.mode,subscription:await subscription(db,cid)})}
 if(action==='queue'&&m==='GET'){await member(req,env,cid);return json({tokens:await queue(db,cid),day:isoDay()})}
-if(action==='queue'&&m==='POST'){const {u}=await member(req,env,cid);const b=await body(req);const alias=b.alias?clean(b.alias,50):'Walk-in visitor';const key=b.requestId;
+if(action==='queue'&&m==='POST'){const u=await clinicAuth(req,env);
+ // Preflight membership prevents outsiders from acquiring the clinic lock.
+ // Full authoritative membership, clinic status and entitlement are checked
+ // again inside makeToken's transaction, not twice outside and inside.
+ const mbr=await db.findOne('members',{clinic_id:cid,email:u.email});
+ if(!mbr||!['clinic','reception'].includes(mbr.role)||(mbr.user_id&&mbr.user_id!==u.id))throw fail(403,'Access denied');
+ if(!mbr.user_id&&!u.verified)throw fail(403,'Accept the clinic invitation code first');
+ const b=await body(req);const alias=b.alias?clean(b.alias,50):'Walk-in visitor';const key=b.requestId;
 if(key!==undefined&&(typeof key!=='string'||!(/^[a-f0-9-]{32,36}$/i.test(key))))throw fail(400,'Invalid token request ID');
 const visitor=key?'manual:'+await hash(u.id+'|'+key):uuid();const t=await makeToken(env,ctx,url.origin,cid,visitor,alias,!!key,u);
 return json({id:t.id,number:t.number},201)}
