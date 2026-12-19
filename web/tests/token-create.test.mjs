@@ -25,7 +25,7 @@ function fixture({status='Active',role='reception',expires=Date.now()+86400000}=
   async clinicTransaction(_id,fn){queries.push('transaction');return fn(db)}
  };
  const call=(key,alias='Patient')=>worker.fetch(new Request(origin+'/api/clinic/c1/queue',{method:'POST',headers:{cookie:'__Host-clinicflow_session='+ 'a'.repeat(64),origin,'content-type':'application/json'},body:JSON.stringify({requestId:key,alias})}),{DB:db,OWNER_EMAIL:'owner@example.test'});
- return {rows,audit,queries,call};
+ return {rows,audit,queries,call,db};
 }
 const id=n=>String(n).padStart(32,'0');
 test('first manual token is persisted directly as serving, retry is idempotent, next token waits',async()=>{
@@ -47,4 +47,20 @@ test('expired or suspended clinics and nonmembers cannot generate tokens',async(
   const f=fixture(opts);assert.equal((await f.call(id(1))).status,402);assert.equal(f.rows.length,0);
  }
  const f=fixture({role:'other'});assert.equal((await f.call(id(1))).status,403);assert.equal(f.queries.includes('transaction'),false);
+});
+
+test('call next responds after commit without waiting for browser push',async()=>{
+ const f=fixture();
+ const one=await (await f.call(id(1),'A')).json();
+ const two=await (await f.call(id(2),'B')).json();
+ let release;const pending=new Promise(resolve=>{release=resolve});
+ const find=f.db.find.bind(f.db);f.db.find=(table,...args)=>table==='patient_push'?pending:find(table,...args);
+ const tasks=[];
+ const req=()=>new Request(origin+'/api/clinic/c1/queue/next',{method:'POST',headers:{cookie:'__Host-clinicflow_session='+'a'.repeat(64),origin,'content-type':'application/json'},body:JSON.stringify({expectedServingId:one.id,expectedCalledAt:f.rows[0].called_at})});
+ const env={DB:f.db,OWNER_EMAIL:'owner@example.test'};
+ const response=await Promise.race([worker.fetch(req(),env,{waitUntil:p=>tasks.push(p)}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Response blocked on push')),500))]);
+ assert.equal(response.status,200);const data=await response.json();assert.equal(data.calledToken.id,two.id);
+ assert.equal(f.rows[0].status,'Completed');assert.equal(f.rows[1].status,'Serving');assert.equal(tasks.length,1);
+ assert.equal((await worker.fetch(req(),env,{waitUntil:p=>tasks.push(p)})).status,409);
+ release([]);await tasks[0];
 });

@@ -1,3 +1,4 @@
+import {waitUntil} from '@vercel/functions';
 import {liveHub} from '../server/live.mjs';
 // Vercel Node.js function. The same built worker serves HTML, protected pages,
 // static assets and APIs so QR URLs and native session cookies stay same-origin.
@@ -16,9 +17,10 @@ async function connection(cfg){
  return active;
 }
 const error=(status,message)=>Response.json({error:message},{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-export function createHandler(getConfig=()=>readConfig(),getConnection=connection){
+export function createHandler(getConfig=()=>readConfig(),getConnection=connection,context=undefined){
  let live;
  return async function handler(request){
+  const started=performance.now();
   try{
    const cfg=getConfig(),incoming=new URL(request.url);
    let route=incoming.pathname;
@@ -54,10 +56,15 @@ export function createHandler(getConfig=()=>readConfig(),getConnection=connectio
     const stream=live.subscribe(req);
     if(stream)return stream;
    }
-   const response=await worker.fetch(req,env);
+   const response=await worker.fetch(req,env,context);
+   if(request.method==='POST'&&/^\/api\/clinic\/[\w-]+\/queue(?:\/|$)/.test(target.pathname)){
+    const ms=Math.round(performance.now()-started);
+    response.headers.set('Server-Timing','queue;dur='+ms);
+    if(ms>2500)console.info('ClinicFlow slow queue request',ms+'ms',response.status);
+   }
    if(response.ok&&body)live?.publish(target.pathname);
    return response;
   }catch(e){console.error('ClinicFlow function error:',e?.name||'Error');return error(503,'Service temporarily unavailable. Check deployment configuration.')}
  }
 }
-export default {fetch:createHandler()};
+export default {fetch:createHandler(undefined,undefined,{waitUntil})};
