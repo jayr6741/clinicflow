@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {watchQueue,refreshQueue} from '../components/live.ts';
+import worker from '../worker/api.mjs';
+test('queue snapshot protects staff, validates token and locks unavailable clinics',async()=>{
+ const clinic={id:'clinic1',name:'Clinic',doctor:'Doctor',status:'Active',timing:'Morning',duration:7};
+ const DB={findOne:async(table,filter)=>table==='clinics'&&filter.id==='clinic1'?clinic:table==='clinic_trials'?{revoked_at:null,expires_at:Date.now()+86400000}:null,find:async()=>[]};
+ const env={DB,OWNER_EMAIL:'owner@example.com'};
+ const call=path=>worker.fetch(new Request('https://example.com'+path),env);
+ const success=await call('/api/queue-snapshot/patient/clinic1');
+ assert.equal(success.status,200);assert.equal((await success.json()).info.name,'Clinic');assert.equal(success.headers.get('cache-control'),'no-store');
+ assert.equal((await call('/api/queue-snapshot/patient/missing')).status,423);
+ assert.equal((await call('/api/queue-snapshot/staff/clinic1')).status,401);
+ assert.equal((await call('/api/queue-snapshot/patient/clinic1?token=%21')).status,400);
+});
+test('one-shot updates preserve data while connection fails, recover and clean up',async()=>{
+ const document=new EventTarget();document.hidden=false;
+ globalThis.document=document;globalThis.window=new EventTarget();
+ let fetches=0,mode='ok';const received=[],failed=[];
+ globalThis.fetch=async(url,opts)=>{fetches++;assert.equal(url,'/api/queue-snapshot/patient/test?token=abc');assert.equal(opts.cache,'no-store');if(mode==='bad')throw Error('offline');return Response.json({token:2})};
+ const tick=()=>new Promise(r=>setImmediate(r));
+ const close=watchQueue('/api/live/patient/test?token=abc',v=>received.push(v),v=>failed.push(v));
+ await tick();assert.deepEqual(received,[{token:2}]);
+ refreshQueue();await tick();assert.equal(received.length,1);
+ mode='bad';refreshQueue();await tick();assert.deepEqual(failed,[]);
+ refreshQueue();await tick();assert.deepEqual(failed,[503]);assert.equal(received.length,1);
+ mode='ok';refreshQueue();await tick();assert.equal(received.length,2);
+ document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));const before=fetches;refreshQueue();await tick();assert.equal(fetches,before);
+ close();document.hidden=false;refreshQueue();await tick();assert.equal(fetches,before);
+});

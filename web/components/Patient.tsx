@@ -1,7 +1,7 @@
 'use client';
-import {watchQueue} from './live';
+import {watchQueue,refreshQueue} from './live';
 import {speakText,prepareVoice,stopVoice} from './voice';
-import {useEffect,useState,useRef,useCallback} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import {api,post,Button,Icon,useLanguage,ApiError} from './common';
 import {PATIENT_TEXT,PUSH_TEXT} from './copy';
 import type {PublicClinic,PublicToken} from './types';
@@ -21,7 +21,7 @@ const INSTALL_TEXT={
 } as const;
 const bytes=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),x=>x.charCodeAt(0));
 export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify}){
- const [lang,changeLang]=useLanguage('clinicflow-patient-lang'),[info,setInfo]=useState<PublicClinic|null>(null),[token,setToken]=useState<PublicToken|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),[pushBusy,setPushBusy]=useState(false),[enabled,setEnabled]=useState<string|null>(null),[permission,setPermission]=useState<NotificationPermission|'unsupported'>('unsupported'),[pushError,setPushError]=useState('');
+ const [lang,changeLang]=useLanguage('clinicflow-patient-lang'),[info,setInfo]=useState<PublicClinic|null>(null),[token,setToken]=useState<PublicToken|null>(null),[error,setError]=useState(false),[connectionLost,setConnectionLost]=useState(false),[busy,setBusy]=useState(false),[pushBusy,setPushBusy]=useState(false),[enabled,setEnabled]=useState<string|null>(null),[permission,setPermission]=useState<NotificationPermission|'unsupported'>('unsupported'),[pushError,setPushError]=useState('');
  const [tracked,setTracked]=useState<string|null|undefined>(undefined);
  const [setupOpen,setSetupOpen]=useState(false),setupDialog=useRef<HTMLDialogElement>(null);
  const showSetup=setupOpen&&active(token)&&!error&&!!info;
@@ -52,9 +52,9 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
   catch{setInstallHelp(true)}
   finally{installWorking.current=false;setInstallBusy(false)}
  }
- const visitor=useRef(''),track=useRef<string|null>(null),polling=useRef(false),bookBusy=useRef(false),pushWorking=useRef(false),pushAttempt=useRef(''),reg=useRef<Promise<ServiceWorkerRegistration|null>|null>(null);
+ const visitor=useRef(''),track=useRef<string|null>(null),bookBusy=useRef(false),pushWorking=useRef(false),pushAttempt=useRef(''),reg=useRef<Promise<ServiceWorkerRegistration|null>|null>(null);
  const l=PATIENT_TEXT[lang],pl=PUSH_TEXT[lang],key='clinicflow:'+clinicId,base='/api/public/clinics/'+encodeURIComponent(clinicId);
- const refresh=useCallback(async()=>{if(polling.current)return;polling.current=true;try{const c=await api<PublicClinic>(base);setInfo(c);setError(false);if(track.current){try{const t=await api<PublicToken>('/api/public/tokens/'+encodeURIComponent(track.current));setToken(t)}catch(e){if(e instanceof ApiError&&e.status===404){track.current=null;setToken(null)}else throw e}}}catch{setError(true);setInfo(null);setToken(null)}finally{polling.current=false}},[base]);
+ const refresh=refreshQueue;
  useEffect(()=>{try{visitor.current=localStorage.getItem(key+':visitor')||crypto.randomUUID();localStorage.setItem(key+':visitor',visitor.current);track.current=localStorage.getItem(key+':token')}catch{visitor.current=crypto.randomUUID()}
  setTracked(track.current);
  const manifest=document.createElement('link');manifest.rel='manifest';manifest.href='/manifest.webmanifest?clinic='+encodeURIComponent(clinicId);document.head.append(manifest);
@@ -72,8 +72,8 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
    '/api/live/patient/'+encodeURIComponent(clinicId)+(tracked?'?token='+encodeURIComponent(tracked):''),
    data=>{
     if(track.current!==tracked)return;
-    setInfo(data.info);setToken(data.token);setError(false);
-   },()=>{if(track.current===tracked)setError(true)});
+    setInfo(data.info);setToken(data.token);setError(false);setConnectionLost(false);
+   },status=>{if(track.current!==tracked)return;if(status===503)setConnectionLost(true);else {setError(true);setConnectionLost(false)}});
  },[clinicId,tracked]);
  useEffect(()=>{document.documentElement.lang=lang;return()=>stopVoice()},[lang]);
  async function getReg(){reg.current??=navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>null);const r=await reg.current;if(!r){reg.current=null;throw Error('Service worker could not start')}if(r.active)return r;return Promise.race([navigator.serviceWorker.ready,new Promise<never>((_,reject)=>setTimeout(()=>reject(Error('Notification setup timed out')),12000))])}
@@ -99,11 +99,14 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
  const bookButton=<Button id="patient-book" kind="green full-btn patient-primary" disabled={busy} icon="plus" onClick={()=>void book()}>{token?l.again:l.get}</Button>;
  const top=<div className="patient-top"><div className="public-brand"><span className="patient-brand-mark" aria-hidden="true">✚</span><span>ClinicFlow</span></div><div className="lang-select" role="group" aria-label={l.lang}>{([['en','English'],['hi','हिन्दी'],['gu','ગુજરાતી']] as const).map(([k,label])=><button type="button" key={k} aria-pressed={lang===k} className={lang===k?'selected':''} onClick={()=>changeLang(k)}>{label}</button>)}</div></div>;
  if(error)return <main className="public-page">{top}<div className="card lock-card"><div className="lock-mark"><Icon name="lock"/></div><h1>{l.offline}</h1><p>{l.contact}</p><Button kind="green full-btn" icon="refresh" onClick={()=>void refresh()}>{l.retry}</Button><Button kind="secondary full-btn" icon="speaker" onClick={listen}>{l.help}</Button></div></main>;
- if(!info)return <main className="public-page">{top}<div className="card" aria-live="polite">Loading…</div></main>;
+ const reconnectText={en:'Connection interrupted. Reconnecting… Token status may be out of date.',hi:'कनेक्शन टूट गया। फिर से जुड़ रहे हैं… टोकन की स्थिति पुरानी हो सकती है।',gu:'કનેક્શન તૂટી ગયું છે. ફરી જોડાઈ રહ્યા છીએ… ટોકનની સ્થિતિ જૂની હોઈ શકે છે.'}[lang];
+ const reconnectNotice=connectionLost?<p role="status" className="card" style={{padding:12,color:'#855900'}}>{reconnectText}</p>:null;
+ if(!info)return <main className="public-page">{top}<div className="card" aria-live="polite">{connectionLost?reconnectText:'Loading…'}{connectionLost&&<Button kind="secondary full-btn" onClick={refresh}>{l.retry}</Button>}</div></main>;
  const status=token?({Waiting:l.waiting,Serving:l.serving,Completed:l.completed,Missed:l.missed,Cancelled:l.cancelled,Expired:l.expired} as Record<string,string>)[token.status]||token.status:'';
  // The booked view is separate from the booking form, including restored tokens.
  if(token)return <main className="public-page patient-ticket-view">
   {top}
+  {reconnectNotice}
   <header className="ticket-clinic"><h1>{info.name}</h1><p>{info.doctor} · {info.timing}</p></header>
   <section className={'ticket-hero '+(token.status==='Serving'?'ticket-serving':token.status==='Missed'?'ticket-missed':'')} aria-label={l.your}>
    <span className="ticket-label">{l.your}</span>
@@ -137,7 +140,7 @@ export default function Patient({clinicId,notify}:{clinicId:string;notify:Notify
   </dialog>
   <style>{ticketCSS}</style>
  </main>;
- return <main className="public-page">{top}<div className="patient-clinic"><span className="tag">{l.booking}</span><h1>{info.name}</h1><p>{info.doctor} · {info.timing}</p></div><div className="now-card" aria-live="polite"><div><div className="now-label">{l.now}</div><div className="now-number">{info.nowServing==null?'—':'#'+info.nowServing}</div>{info.nowServing==null&&<p className="now-caption">{l.noCurrent}</p>}</div><div className="now-icon"><Icon name="queue"/></div></div>
+ return <main className="public-page">{top}{reconnectNotice}<div className="patient-clinic"><span className="tag">{l.booking}</span><h1>{info.name}</h1><p>{info.doctor} · {info.timing}</p></div><div className="now-card" aria-live="polite"><div><div className="now-label">{l.now}</div><div className="now-number">{info.nowServing==null?'—':'#'+info.nowServing}</div>{info.nowServing==null&&<p className="now-caption">{l.noCurrent}</p>}</div><div className="now-icon"><Icon name="queue"/></div></div>
  <div className="card patient-start"><h2>{l.noToken}</h2><p>{l.noLogin}</p>{bookButton}<div className="patient-steps">{[['plus',l.step1],['history',l.step2],['check',l.step3]].map(([i,label],n)=><div key={i}><div className="step-icon"><Icon name={i}/></div><b>{n+1}. {label}</b></div>)}</div></div>
  {shortcut('page')}
  <div className="patient-actionbar" aria-label={l.booking}><Button kind="secondary full-btn patient-listen" icon="speaker" onClick={listen}>{l.help}</Button><Button kind="ghost full-btn" icon="refresh" onClick={()=>void refresh()}>{l.refresh}</Button></div><div className="footer">{l.note}</div></main>
